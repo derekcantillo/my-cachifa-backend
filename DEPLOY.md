@@ -439,7 +439,9 @@ scripts/backup-now.sh
    clave, las compara con `cachifa_db` (en solo lectura) y borra la base de
    descarte. Si las cuentas no coinciden, falla (si la app escribió entre el
    volcado y la comparación, basta con correrlo otra vez).
-4. Imprime ruta, tamaño y `sha256`.
+4. Imprime ruta, tamaño y `sha256`, y deja `last-verified.json` en la misma carpeta
+   (archivo, tamaño, `sha256` y día en Bogotá): es la marca que exige
+   `scripts/catchup` con `--apply`. Solo se escribe si la prueba de restauración pasó.
 
 **Nunca escribe en `cachifa_db`.** Pero el archivo queda en el mismo disco que la
 base: **cópialo fuera del laptop** (Drive, USB…) antes de seguir. Un dump que

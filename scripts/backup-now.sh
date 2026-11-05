@@ -9,6 +9,8 @@
 #   3. scripts/restore-test.sh --file <dump> --compare: restores it into the
 #      throwaway cachifa_restore_test, compares the key table counts with
 #      production and drops the throwaway database.
+#   4. Leaves last-verified.json next to the dumps (file, size, sha256, day in
+#      Bogotá): the mark that scripts/catchup --apply checks.
 #
 # It never writes to the real database. The file stays on this laptop: copy it
 # somewhere else, or it is not a backup.
@@ -66,6 +68,18 @@ fi
 
 size=$(wc -c <"$file" | tr -d ' ')
 sha=$(shasum -a 256 "$file" | cut -d ' ' -f 1)
+# Marker for tools that require today's verified backup (scripts/catchup): written
+# only after the restore test passed, never for a dump that failed it.
+cat >"$dir/last-verified.json" <<MARKER
+{
+  "file": "$file",
+  "sizeBytes": $size,
+  "sha256": "$sha",
+  "day": "$(TZ=America/Bogota date +%Y-%m-%d)",
+  "verifiedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+MARKER
+chmod 600 "$dir/last-verified.json"
 cat <<SUMMARY
 
 ✓ backup verified
