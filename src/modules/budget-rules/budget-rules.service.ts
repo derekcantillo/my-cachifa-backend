@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, type Category } from '@prisma/client';
 import { CurrentUserService } from '@common/services/current-user.service';
 import { PrismaService } from '@modules/prisma/prisma.service';
 import type { UpsertBudgetRulesDto } from './dto/upsert-budget-rules.dto';
@@ -61,6 +61,20 @@ export class BudgetRulesService {
           ? PERCENTAGE_OVER_100_WARNING(totalPercentage)
           : null,
     };
+  }
+
+  /**
+   * Deletes the rule of `category`. Like `upsertMany` it does not recalculate
+   * any `Budget`: that stays explicit (`POST /budgets/:periodId/recalculate`).
+   */
+  async remove(category: Category): Promise<void> {
+    const userId = await this.currentUser.getUserId();
+    const { count } = await this.prisma.budgetRule.deleteMany({
+      where: { userId, category },
+    });
+    if (count === 0) {
+      throw new NotFoundException(`No budget rule for category ${category}`);
+    }
   }
 
   private async listRules(userId: string): Promise<IBudgetRuleResponse[]> {
