@@ -579,7 +579,7 @@ describe('TransactionsService — transferencias (TRANSFER)', () => {
   });
 });
 
-describe('TransactionsService.findByAccountAndRange', () => {
+describe('TransactionsService.findInRange', () => {
   function rangeSetup() {
     const findMany = jest.fn().mockResolvedValue([
       transaction({ id: 'tx_a', accountId: SAVINGS }),
@@ -615,11 +615,7 @@ describe('TransactionsService.findByAccountAndRange', () => {
   it('filtra por cuenta (origen o destino) y por días de Bogotá, del más viejo al más nuevo', async () => {
     const { service, findMany } = rangeSetup();
 
-    const rows = await service.findByAccountAndRange(
-      SAVINGS,
-      '2026-10-01',
-      '2026-10-31',
-    );
+    const rows = await service.findInRange('2026-10-01', '2026-10-31', SAVINGS);
 
     expect(rows.map((row) => row.id)).toEqual(['tx_a', 'tx_b']);
     expect(findMany).toHaveBeenCalledWith(
@@ -644,17 +640,35 @@ describe('TransactionsService.findByAccountAndRange', () => {
   ])('rechaza el rango %s → %s', async (from, to) => {
     const { service, findMany } = rangeSetup();
 
-    await expect(
-      service.findByAccountAndRange(SAVINGS, from, to),
-    ).rejects.toThrow(BadRequestException);
+    await expect(service.findInRange(from, to, SAVINGS)).rejects.toThrow(
+      BadRequestException,
+    );
     expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('sin cuenta trae los movimientos de todas las cuentas del rango', async () => {
+    const { service, findMany } = rangeSetup();
+
+    await service.findInRange('2026-10-01', '2026-10-01');
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: USER_ID,
+          transactionDate: {
+            gte: new Date('2026-10-01T05:00:00Z'),
+            lt: new Date('2026-10-02T05:00:00Z'),
+          },
+        },
+      }),
+    );
   });
 
   it('404 si la cuenta no es del usuario', async () => {
     const { service } = rangeSetup();
 
     await expect(
-      service.findByAccountAndRange('acc_other', '2026-10-01', '2026-10-31'),
+      service.findInRange('2026-10-01', '2026-10-31', 'acc_other'),
     ).rejects.toThrow(NotFoundException);
   });
 });

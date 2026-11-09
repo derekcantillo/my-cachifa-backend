@@ -80,15 +80,15 @@ export class TransactionsService {
   }
 
   /**
-   * Movements of one account between two Bogotá days (`YYYY-MM-DD`, both
-   * included), oldest first: where the account is the origin (`accountId`) or
-   * the destination of a `TRANSFER` (`toAccountId`). Unlike `findAll` it does
-   * not depend on periods. Read-only; 404 if the account is not the user's.
+   * Movements between two Bogotá days (`YYYY-MM-DD`, both included), oldest
+   * first, independent of periods. With `accountId`, only those where the
+   * account is the origin (`accountId`) or the destination of a `TRANSFER`
+   * (`toAccountId`); 404 if the account is not the user's. Read-only.
    */
-  async findByAccountAndRange(
-    accountId: string,
+  async findInRange(
     from: string,
     to: string,
+    accountId?: string,
   ): Promise<ITransactionResponse[]> {
     const userId = await this.currentUser.getUserId();
     const fromDay = parseCalendarDate(from);
@@ -99,18 +99,22 @@ export class TransactionsService {
     if (compareDates(fromDay, toDay) > 0) {
       throw new BadRequestException('from cannot be after to');
     }
-    const account = await this.prisma.account.findFirst({
-      where: { id: accountId, userId },
-      select: { id: true },
-    });
-    if (!account) {
-      throw new NotFoundException(`Account ${accountId} not found`);
+    if (accountId) {
+      const account = await this.prisma.account.findFirst({
+        where: { id: accountId, userId },
+        select: { id: true },
+      });
+      if (!account) {
+        throw new NotFoundException(`Account ${accountId} not found`);
+      }
     }
 
     const transactions = await this.prisma.transaction.findMany({
       where: {
         userId,
-        OR: [{ accountId }, { toAccountId: accountId }],
+        ...(accountId
+          ? { OR: [{ accountId }, { toAccountId: accountId }] }
+          : {}),
         transactionDate: {
           gte: startOfFinancialCalendarDay(fromDay),
           lt: startOfNextFinancialDay(toDay),
