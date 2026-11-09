@@ -10,7 +10,9 @@
 #      throwaway cachifa_restore_test, compares the key table counts with
 #      production and drops the throwaway database.
 #   4. Leaves last-verified.json next to the dumps (file, size, sha256, day in
-#      Bogotá): the mark that scripts/catchup --apply checks.
+#      Bogotá): the mark that scripts/catchup --apply checks. A copy goes to
+#      status/last-verified.json (readable, no dumps beside it): the folder the app
+#      container mounts to check today's backup before applying assistant batches.
 #
 # It never writes to the real database. The file stays on this laptop: copy it
 # somewhere else, or it is not a backup.
@@ -80,6 +82,14 @@ cat >"$dir/last-verified.json" <<MARKER
 }
 MARKER
 chmod 600 "$dir/last-verified.json"
+# The same marker in a status/ folder the app container mounts read-only (the
+# assistant checks it before applying a batch: docs/design-ai-assistant.md B.6).
+# Only the dumps stay out of that folder; the marker has no data, so it is readable
+# by the container's user.
+mkdir -p "$dir/status"
+chmod 755 "$dir/status"
+cp "$dir/last-verified.json" "$dir/status/last-verified.json"
+chmod 644 "$dir/status/last-verified.json"
 cat <<SUMMARY
 
 ✓ backup verified

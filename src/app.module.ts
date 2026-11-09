@@ -68,6 +68,8 @@ import { WhatsAppModule } from '@modules/whatsapp/whatsapp.module';
         ASSISTANT_OWNER_NAMES: Joi.string().optional().allow(''),
         ASSISTANT_OWN_PHONES: Joi.string().optional().allow(''),
         ASSISTANT_PRIVATE_NAMES: Joi.string().optional().allow(''),
+        ASSISTANT_BACKUP_MARKER_DIR: Joi.string().optional().allow(''),
+        ASSISTANT_BACKUP_STATUS_DIR: Joi.string().optional().allow(''),
       }),
       validationOptions: {
         allowUnknown: true,

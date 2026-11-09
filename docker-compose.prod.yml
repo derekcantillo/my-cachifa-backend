@@ -41,6 +41,12 @@ services:
     ports:
       - '127.0.0.1:3000:3000'
     env_file: .env
+    volumes:
+      # Today's backup, read-only, for the assistant (design-ai-assistant B.6): the
+      # status of the `backup` service and the folder where scripts/backup-now.sh leaves
+      # its marker. A folder next to the dumps, never the dumps themselves.
+      - cachifa_backup_status:/backup-status:ro
+      - ${BACKUP_MARKER_DIR:-${HOME}/cachifa-backups/status}:/backup-marker:ro
     healthcheck:
       # /api/v1/health is the only unauthenticated endpoint, so no API key here.
       test:

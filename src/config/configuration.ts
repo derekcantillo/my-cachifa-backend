@@ -32,6 +32,10 @@ export interface AssistantConfig {
   ownPhones: string[];
   /** Other people's names to hide, besides the loan borrowers → `PERSONA_n`. */
   privateNames: string[];
+  /** Where the container sees the marker `scripts/backup-now.sh` leaves (B.6). */
+  backupMarkerDir: string;
+  /** Where it sees the `backup` service status volume (`last_backup.json`). */
+  backupStatusDir: string;
 }
 
 export interface AppConfig {
@@ -89,5 +93,9 @@ export default (): AppConfig => ({
     ownerNames: list(process.env['ASSISTANT_OWNER_NAMES']),
     ownPhones: list(process.env['ASSISTANT_OWN_PHONES']),
     privateNames: list(process.env['ASSISTANT_PRIVATE_NAMES']),
+    backupMarkerDir:
+      process.env['ASSISTANT_BACKUP_MARKER_DIR'] || '/backup-marker',
+    backupStatusDir:
+      process.env['ASSISTANT_BACKUP_STATUS_DIR'] || '/backup-status',
   },
 });
