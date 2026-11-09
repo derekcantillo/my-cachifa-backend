@@ -153,3 +153,121 @@ describe('ReadToolsService — search_transactions', () => {
     );
   });
 });
+
+describe('ReadToolsService — nunca crea un período', () => {
+  const OPEN = {
+    id: 'p_open',
+    label: '29 oct – en curso',
+    startDate: new Date('2026-10-29T05:00:00Z'),
+    endDate: null,
+  };
+  const CLOSED = {
+    id: 'p_closed',
+    label: '29 sep – 28 oct',
+    startDate: new Date('2026-09-29T05:00:00Z'),
+    endDate: new Date('2026-10-29T05:00:00Z'),
+  };
+
+  function periodsSetup(current: typeof OPEN | typeof CLOSED | null) {
+    const periods = {
+      findCurrentReadOnly: jest.fn().mockResolvedValue(current),
+      findOwnedPeriod: jest.fn().mockResolvedValue(CLOSED),
+      // Would create the starting period: must never be called.
+      findCurrent: jest.fn(),
+      getCurrentPeriod: jest.fn(),
+      resolvePeriod: jest.fn(),
+    };
+    const prisma = {
+      periodLedger: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    const none = { findAll: jest.fn().mockResolvedValue([]) };
+    const service = new ReadToolsService(
+      prisma as never,
+      { getUserId: jest.fn().mockResolvedValue('user_1') } as never,
+      none as never, // accounts
+      {
+        getNetWorth: jest.fn().mockResolvedValue({
+          netWorth: 0,
+          totals: {},
+          liabilities: {},
+          assets: { receivables: 0 },
+          info: {},
+        }),
+      } as never,
+      periods as never,
+      { findAll: jest.fn().mockResolvedValue([]) } as never, // budgets
+      { getDistribution: jest.fn().mockResolvedValue([]) } as never,
+      { findPending: jest.fn().mockResolvedValue([]) } as never, // recurring
+      { findPending: jest.fn().mockResolvedValue([]) } as never, // plans
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    return { service, periods };
+  }
+
+  it('get_overview: sin período abierto muestra el último cerrado', async () => {
+    const { service, periods } = periodsSetup(CLOSED);
+
+    const output = await service.execute('get_overview', {});
+
+    expect(
+      (output.result as { currentPeriod: { id: string } }).currentPeriod.id,
+    ).toBe('p_closed');
+    expect(periods.findCurrent).not.toHaveBeenCalled();
+    expect(periods.getCurrentPeriod).not.toHaveBeenCalled();
+  });
+
+  it('get_overview: sin ningún período devuelve null en vez de crear uno', async () => {
+    const { service, periods } = periodsSetup(null);
+
+    const output = await service.execute('get_overview', {});
+
+    expect(
+      (output.result as { currentPeriod: unknown }).currentPeriod,
+    ).toBeNull();
+    expect(periods.findCurrent).not.toHaveBeenCalled();
+  });
+
+  it('get_period_summary: sin períodos da un error claro y no crea nada', async () => {
+    const { service, periods } = periodsSetup(null);
+
+    const run = service.execute('get_period_summary', { periodId: null });
+
+    await expect(run).rejects.toThrow(ToolInputError);
+    await expect(run).rejects.toThrow('There is no financial period yet');
+    expect(periods.resolvePeriod).not.toHaveBeenCalled();
+    expect(periods.getCurrentPeriod).not.toHaveBeenCalled();
+  });
+
+  it('get_period_summary: sin id usa el abierto, o el último cerrado', async () => {
+    const { service, periods } = periodsSetup(OPEN);
+
+    const output = await service.execute('get_period_summary', {
+      periodId: null,
+    });
+
+    expect(
+      (output.result as { period: { id: string; open: boolean } }).period,
+    ).toMatchObject({ id: 'p_open', open: true });
+    expect(periods.findOwnedPeriod).not.toHaveBeenCalled();
+  });
+
+  it('get_period_summary: con id solo lo busca (404 si no es suyo)', async () => {
+    const { service, periods } = periodsSetup(OPEN);
+
+    const output = await service.execute('get_period_summary', {
+      periodId: 'p_closed',
+    });
+
+    expect(periods.findOwnedPeriod).toHaveBeenCalledWith(
+      expect.anything(),
+      'user_1',
+      'p_closed',
+    );
+    expect((output.result as { period: { id: string } }).period.id).toBe(
+      'p_closed',
+    );
+  });
+});

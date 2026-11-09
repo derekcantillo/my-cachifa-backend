@@ -115,6 +115,26 @@ export class FinancialPeriodService {
     return this.findOrCreatePeriodForDate(client, userId, new Date());
   }
 
+  /**
+   * Solo lectura: el período abierto o, si no hay, el último cerrado; `null`
+   * si el usuario no tiene ninguno. A diferencia de `getCurrentPeriod`, nunca
+   * crea el período de arranque.
+   */
+  async findCurrentReadOnly(
+    client: Client,
+    userId: string,
+  ): Promise<FinancialPeriod | null> {
+    const open = await client.financialPeriod.findFirst({
+      where: { userId, endDate: null },
+      orderBy: { startDate: 'desc' },
+    });
+    if (open) return open;
+    return client.financialPeriod.findFirst({
+      where: { userId },
+      orderBy: { startDate: 'desc' },
+    });
+  }
+
   /** El período `periodId` si es del usuario; 404 si no existe o es de otro. */
   async findOwnedPeriod(
     client: Client,

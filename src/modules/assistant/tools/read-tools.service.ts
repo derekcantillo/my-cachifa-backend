@@ -13,6 +13,7 @@ import { BudgetsService } from '@modules/budgets/budgets.service';
 import { TransactionsService } from '@modules/expenses/transactions.service';
 import type { ITransactionResponse } from '@modules/expenses/interfaces/transaction-response.interface';
 import { FinancialPeriodService } from '@modules/financial-periods/financial-period.service';
+import { toFinancialPeriodResponse } from '@modules/financial-periods/interfaces/financial-period-response.interface';
 import { GoalsService } from '@modules/goals/goals.service';
 import { InstallmentPlansService } from '@modules/installment-plans/installment-plans.service';
 import { LoansService } from '@modules/loans/loans.service';
@@ -336,10 +337,14 @@ export class ReadToolsService {
   }
 
   private async overview(): Promise<ToolOutput> {
+    const userId = await this.currentUser.getUserId();
     const [netWorth, accounts, current] = await Promise.all([
       this.netWorth.getNetWorth(),
       this.accounts.findAll(),
-      this.periods.findCurrent(),
+      // Read-only: never creates the starting period (null if there is none).
+      this.periods
+        .findCurrentReadOnly(this.prisma, userId)
+        .then((period) => (period ? toFinancialPeriodResponse(period) : null)),
     ]);
     return {
       result: {
@@ -368,11 +373,16 @@ export class ReadToolsService {
 
   private async periodSummary(periodId: string | null): Promise<ToolOutput> {
     const userId = await this.currentUser.getUserId();
-    const period = await this.periods.resolvePeriod(
-      this.prisma,
-      userId,
-      periodId ?? undefined,
-    );
+    // Read-only: an explicit id is only looked up; without one, the open
+    // period or the latest closed one. Nothing is ever created here.
+    const period = periodId
+      ? await this.periods.findOwnedPeriod(this.prisma, userId, periodId)
+      : await this.periods.findCurrentReadOnly(this.prisma, userId);
+    if (!period) {
+      throw new ToolInputError(
+        'There is no financial period yet: no salary or movement has been recorded.',
+      );
+    }
     const [ledger, budgets, distribution, pendingFixed, pendingInstallments] =
       await Promise.all([
         this.prisma.periodLedger.findUnique({
