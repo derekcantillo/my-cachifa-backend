@@ -1,7 +1,9 @@
 # Diseño: asistente de IA dentro de Cachifa
 
-> Estado: **propuesta para decidir — versión 1**. No hay código ni migraciones todavía.
-> Fecha: 2026-11-05. Repo: `my-cachifa-backend` (con impacto en `my-cashifa-web` y en el bot de WhatsApp).
+> Estado: **versión 1, decidida** (respuestas de Derek en "Decisiones tomadas", al final).
+> **Fase 1 implementada** el 2026-11-08 (migración `20261109035942_add_assistant_audit_and_conversations`,
+> sin aplicar en producción; pasos en `docs/runbook-assistant.md`). Fases 2 a 5 pendientes.
+> Fecha del diseño: 2026-11-05. Repo: `my-cachifa-backend` (con impacto en `my-cashifa-web` y en el bot de WhatsApp).
 >
 > Lo que se leyó para escribirlo: `CLAUDE.md` de ambos repos, `docs/design-liabilities.md`,
 > `docs/runbook-credit-cards.md`, `scripts/catchup/` (la carga atrasada es el prototipo de
@@ -948,3 +950,56 @@ Fuera de estas fases: el historial de patrimonio (D.2), los aportes a metas como
 | 13 | ¿Por WhatsApp se puede registrar un gasto suelto con "sí", y nada más? | **Sí**: solo un `EXPENSE` o `INCOME` por mensaje, con "sí" del mismo número en 10 minutos; lo demás en la web |
 | 14 | ¿Marco intereses y cuota de manejo con `tags` (`interes`, `cuota-manejo`) en vez de un campo nuevo? | **Sí**: el campo `tags` ya existe y no hace falta migración |
 | 15 | ¿Dónde vive el asistente en la web? | **Panel lateral** desde la Topbar en todas las pantallas, más la página `/asistente` con el historial de lotes; "Evaluar" también en Gastos y en Mis productos |
+
+---
+
+## Decisiones tomadas
+
+Derek respondió la sección J el 2026-11-08: **se aplican las 15 recomendaciones por defecto**, con estas precisiones.
+
+| # | Decisión |
+| --- | --- |
+| 1 | **El modelo se configura por uso**: `ASSISTANT_MODEL_CHAT`, `ASSISTANT_MODEL_CLASSIFY` y `ASSISTANT_MODEL_EXTRACT`, con `claude-opus-5-5` por defecto. Solo se aceptan modelos con precio en `llm/pricing.ts`, porque sin precio los topes no funcionan. Antes de usar los `fallbacks` del servidor, la salida estructurada o cualquier función beta, hay que confirmarla contra la documentación vigente. **El flujo principal no depende de ninguna beta** |
+| 2 | Tope de **20 US$ al mes** (`ASSISTANT_MONTHLY_BUDGET_USD`) y de **3 US$ al día** (`ASSISTANT_DAILY_BUDGET_USD`), con aviso al 80 % |
+| 3 | **Se retiran Gemini y el clasificador**: `AiService`, `GeminiProvider`, `@google/generative-ai`, `GEMINI_API_KEY` y `AI_PROVIDER`. En WhatsApp se quedan el webhook, la firma y el filtro por número. Las **respuestas del bot se apagan** con `WHATSAPP_REPLIES_ENABLED` (por defecto `false`) hasta la fase 5, y se corrigen los logs que guardaban contenido |
+| 4 | El archivo del extracto no se guarda: solo el `sha256` y las filas normalizadas |
+| 5 | Las conversaciones se guardan 30 días, seudonimizadas. Los lotes y la auditoría se conservan |
+| 6 | El respaldo del día se comprueba dentro del contenedor, con los montajes de B.6. Deshacer no exige un respaldo nuevo |
+| 7 | Nada se aplica solo. Lo que viene de una regla o del historial va preseleccionado, pero se aplica siempre con un clic |
+| 8 | Se seudonimizan nombres, teléfonos y números de cuenta, con una lista que Derek amplía. En la fase 1 la lista es una variable de entorno (`ASSISTANT_PRIVATE_NAMES`), y la web la editará en una fase posterior |
+| 9 | El 4x1000 se agrega por día |
+| 10 | Los rendimientos se agregan por tramo (cortando en el salario y en el ancla), con categoría `OTHER`, y manda la fecha del extracto |
+| 11 | Se puede proponer borrar un faltante, pero nunca preseleccionado, solo dentro de la cuenta y el rango, y con confirmación escrita |
+| 12 | Las métricas, los pesos y los umbrales de D.2 y D.3 son el punto de partida, para calibrar después de un mes. El colchón no descuenta las metas, pero muestra el dato sin ellas |
+| 13 | Por WhatsApp, solo un `EXPENSE` o un `INCOME` suelto, con un "sí" del mismo número dentro de 10 minutos |
+| 14 | Los intereses y la cuota de manejo se marcan con `tags` (`interes`, `cuota-manejo`) |
+| 15 | Panel lateral desde la Topbar, la página `/asistente` y "Evaluar" en Gastos y en Mis productos |
+
+### Cómo quedó la fase 1 (y en qué se aparta del diseño)
+
+- **Modelo y API:**
+  - Claude Opus 5.5 por el SDK `@anthropic-ai/sdk` 0.100.1, que ya estaba instalado, sin funciones beta: razonamiento adaptativo, `effort: low` en el chat, herramientas `strict`, `tool_choice: auto`, y caché con un punto al final del system prompt (las herramientas van antes) más la caché automática de la conversación.
+  - **Sin `fallbacks` del servidor** (son beta). Un `refusal` se muestra como "No pude responder esto".
+  - Sin salida estructurada, porque la fase 1 no la necesita. Llegará con la extracción y la clasificación (fase 3), después de confirmar su estado.
+- **Límites del chat:**
+  - `max_tokens` de **8.000** (el diseño decía 4.000), porque el razonamiento también cuenta.
+  - Máximo 8 rondas de herramientas y 40 mensajes por conversación.
+  - Tiempo límite de 90 s por intento, con 2 reintentos del SDK.
+- **El chat responde JSON, no SSE:** el verificador de cifras necesita la respuesta completa antes de mostrarla. El streaming (F.2) queda para cuando la web lo pida, y mostraría el texto solo después de verificarlo.
+- **Aviso al 80 %:** va en `warning` de `GET /assistant/usage` y de cada respuesta del chat, no como una `Alert`. Una `Alert` exige un valor nuevo en el enum `AlertType` y cambios en la web.
+- **Fichas del seudonimizador:**
+  - `TITULAR`, `PERSONA_n`, `TEL_PROPIO_n` (el Nequi propio), `TEL_n`, `EMAIL_n` y `NUMERO_n` (cuentas, tarjetas, cédulas y referencias de 9 o más dígitos).
+  - La tabla ficha → valor real se guarda con la conversación, solo en el servidor, para mostrar la respuesta con los datos reales.
+- **Herramientas de lectura:**
+  - `get_overview`, `list_periods`, `get_period_summary`, `search_transactions` (hasta 92 días y 200 filas), `get_account_balance_at`, `get_installment_plans`, `get_goals`, `get_loans`, `get_recurring_expenses` y `get_health_score`.
+  - `simulate_*` y `get_category_history` llegan en sus fases.
+- **Lecturas nuevas de B.1:**
+  - `TransactionsService.findInRange(from, to, accountId?)` y `AccountsService.balanceAt(id, date)`.
+  - Son métodos de servicio, sin ruta HTTP propia.
+- **Termómetro sin datos:**
+  - Sin ningún período cerrado con gastos, la nota es `null`.
+  - Una tarjeta sin cupo deja sin dato el uso del cupo y el colchón. También deja sin dato los intereses, igual que tener deuda en tarjetas sin nada etiquetado.
+- **Clasificador de WhatsApp:**
+  - Se borró completo (`src/modules/ai`).
+  - Sus reglas de monto ("38mil", "280") siguen en el historial de git (`git show 7ed0b94:src/modules/ai/prompts/classifier.prompt.ts`) para escribir `parseCopAmount` en la fase 5.
+  - Mientras tanto, con `WHATSAPP_REPLIES_ENABLED=true` el bot responde un aviso fijo.
