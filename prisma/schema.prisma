@@ -143,6 +143,7 @@ model User {
   installmentPlans        InstallmentPlan[]
   assistantConversations  AssistantConversation[]
   assistantAuditLogs      AssistantAuditLog[]
+  assistantBatches        AssistantBatch[]
 
   @@map("users")
 }
@@ -648,4 +649,108 @@ model AssistantAuditLog {
   @@index([userId, at])
   @@index([conversationId])
   @@map("assistant_audit_log")
+}
+
+// ─── Asistente de IA, fase 2a: propuestas y lotes (B.5) ────────
+
+enum AssistantBatchSource {
+  CHAT
+  EVALUATE
+  WHATSAPP
+}
+
+enum AssistantBatchStatus {
+  DRAFT
+  IN_REVIEW
+  APPLYING
+  APPLIED
+  PARTIALLY_APPLIED
+  FAILED
+  ROLLING_BACK
+  ROLLED_BACK
+  DISCARDED
+  EXPIRED
+}
+
+enum AssistantProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  APPLIED
+  FAILED
+  REVERTED
+  REVERT_CONFLICT
+  SKIPPED
+}
+
+/**
+ * Lote de propuestas del asistente. El modelo solo agrega filas a
+ * `assistant_proposals`; aplicarlas es un clic de Derek y lo hace código, con
+ * los mismos servicios que la API. No hay una transacción de base de datos
+ * para todo el lote: cada propuesta usa la de su servicio, por eso existen los
+ * estados por propuesta y `PARTIALLY_APPLIED`.
+ */
+model AssistantBatch {
+  id             String               @id @default(cuid())
+  userId         String               @map("user_id")
+  source         AssistantBatchSource
+  status         AssistantBatchStatus @default(DRAFT)
+  title          String
+  /// `{ allowedKinds: string[], accountIds: string[] | null, from: 'YYYY-MM-DD' | null, to: ... | null }`
+  scope          Json
+  /// Sin FK, como `assistant_audit_log`: la conversación vence a los 30 días y el lote se queda.
+  conversationId String?              @map("conversation_id")
+  /// `{ day: 'YYYY-MM-DD', source: 'MARKER' | 'SERVICE', sha256?: string }` del respaldo con que se aplicó.
+  backupRef      Json?                @map("backup_ref")
+  /// Por grupo de 25: saldos esperados y reales de las cuentas tocadas.
+  verification   Json?
+  appliedAt      DateTime?            @map("applied_at")
+  rolledBackAt   DateTime?            @map("rolled_back_at")
+  /// Un borrador sin revisar vence a los 7 días.
+  expiresAt      DateTime             @map("expires_at")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  proposals      AssistantProposal[]
+
+  @@index([userId, createdAt])
+  @@index([conversationId])
+  @@map("assistant_batches")
+}
+
+model AssistantProposal {
+  id              String                  @id @default(cuid())
+  batchId         String                  @map("batch_id")
+  /// Orden de creación dentro del lote.
+  seq             Int
+  /// CREATE_TRANSACTION | CREATE_TRANSFER | UPDATE_TRANSACTION | DELETE_TRANSACTION
+  kind            String
+  status          AssistantProposalStatus @default(PENDING)
+  /// El cuerpo que recibirá el servicio (DTO) y, en update/delete, el `targetId`.
+  payload         Json
+  /// Efecto calculado por código: saldos por cuenta y presupuesto.
+  preview         Json
+  /// Estado de la transacción objetivo antes de aplicar (update/delete).
+  before          Json?
+  /// Transacción creada, editada o borrada (tras deshacer un borrado, la nueva).
+  targetId        String?                 @map("target_id")
+  /// `updatedAt` de la transacción tal como la dejó la aplicación: comprobación optimista al deshacer.
+  targetUpdatedAt DateTime?               @map("target_updated_at")
+  /// Operación inversa guardada al aplicar: `{ op: 'REMOVE' | 'RESTORE' | 'RECREATE', ... }`.
+  inverse         Json?
+  /// Posición en que se aplicó (deshacer va de la más alta a la más baja).
+  applyOrder      Int?                    @map("apply_order")
+  reason          String?
+  /// RULE | HISTORY | MODEL | DEREK
+  origin          String
+  error           Json?
+  appliedAt       DateTime?               @map("applied_at")
+  revertedAt      DateTime?               @map("reverted_at")
+  createdAt       DateTime                @default(now()) @map("created_at")
+  updatedAt       DateTime                @updatedAt @map("updated_at")
+  batch           AssistantBatch          @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, seq])
+  @@index([targetId])
+  @@map("assistant_proposals")
 }
