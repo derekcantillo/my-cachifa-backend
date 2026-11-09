@@ -1,0 +1,64 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { AppConfig } from '@config/configuration';
+import { AccountsModule } from '@modules/accounts/accounts.module';
+import { BudgetsModule } from '@modules/budgets/budgets.module';
+import { ExpensesModule } from '@modules/expenses/expenses.module';
+import { FinancialPeriodsModule } from '@modules/financial-periods/financial-periods.module';
+import { GoalsModule } from '@modules/goals/goals.module';
+import { InstallmentPlansModule } from '@modules/installment-plans/installment-plans.module';
+import { LoansModule } from '@modules/loans/loans.module';
+import { NetWorthModule } from '@modules/net-worth/net-worth.module';
+import { RecurringExpensesModule } from '@modules/recurring-expenses/recurring-expenses.module';
+import { ReportsModule } from '@modules/reports/reports.module';
+import { AssistantController } from './assistant.controller';
+import { AuditService } from './audit/audit.service';
+import { BudgetGuardService } from './budget/budget-guard.service';
+import { ChatService } from './chat/chat.service';
+import { ConversationPurgeCron } from './chat/conversation-purge.cron';
+import { HealthScoreService } from './health-score/health-score.service';
+import { AnthropicLlmClient } from './llm/anthropic-llm.client';
+import { FakeLlmClient } from './llm/fake-llm.client';
+import { AssistantLlmClient } from './llm/llm-client';
+import { PrivacyService } from './privacy/privacy.service';
+import { ReadToolsService } from './tools/read-tools.service';
+import { UsageService } from './usage.service';
+
+@Module({
+  imports: [
+    AccountsModule,
+    BudgetsModule,
+    ExpensesModule,
+    FinancialPeriodsModule,
+    GoalsModule,
+    InstallmentPlansModule,
+    LoansModule,
+    NetWorthModule,
+    RecurringExpensesModule,
+    ReportsModule,
+  ],
+  controllers: [AssistantController],
+  providers: [
+    {
+      provide: AssistantLlmClient,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<AppConfig, true>) => {
+        const { llm, anthropicApiKey } = config.get('assistant', {
+          infer: true,
+        });
+        return llm === 'fake'
+          ? new FakeLlmClient()
+          : new AnthropicLlmClient(anthropicApiKey);
+      },
+    },
+    AuditService,
+    BudgetGuardService,
+    ChatService,
+    ConversationPurgeCron,
+    HealthScoreService,
+    PrivacyService,
+    ReadToolsService,
+    UsageService,
+  ],
+})
+export class AssistantModule {}

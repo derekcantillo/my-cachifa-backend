@@ -8,5 +8,6 @@ import { InstallmentPlansService } from './installment-plans.service';
   imports: [BudgetsModule, FinancialPeriodsModule],
   controllers: [InstallmentPlansController],
   providers: [InstallmentPlansService],
+  exports: [InstallmentPlansService],
 })
 export class InstallmentPlansModule {}

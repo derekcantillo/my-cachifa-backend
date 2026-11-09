@@ -10,6 +10,8 @@ import { PrismaModule } from '@modules/prisma/prisma.module';
 import { AccountsModule } from '@modules/accounts/accounts.module';
 import { AdminModule } from '@modules/admin/admin.module';
 import { AlertsModule } from '@modules/alerts/alerts.module';
+import { AssistantModule } from '@modules/assistant/assistant.module';
+import { PRICED_MODELS } from '@modules/assistant/llm/pricing';
 import { BudgetRulesModule } from '@modules/budget-rules/budget-rules.module';
 import { BudgetsModule } from '@modules/budgets/budgets.module';
 import { ExpensesModule } from '@modules/expenses/expenses.module';
@@ -45,6 +47,27 @@ import { WhatsAppModule } from '@modules/whatsapp/whatsapp.module';
         MY_WA_NUMBER: Joi.string().required(),
         WHATSAPP_REPLIES_ENABLED: Joi.boolean().default(false),
         ANTHROPIC_API_KEY: Joi.string().optional().allow(''),
+        ASSISTANT_LLM: Joi.string()
+          .valid('anthropic', 'fake')
+          .default('anthropic'),
+        // Only models with a price in pricing.ts: without it the caps cannot work.
+        ASSISTANT_MODEL_CHAT: Joi.string()
+          .valid(...PRICED_MODELS)
+          .allow('')
+          .optional(),
+        ASSISTANT_MODEL_CLASSIFY: Joi.string()
+          .valid(...PRICED_MODELS)
+          .allow('')
+          .optional(),
+        ASSISTANT_MODEL_EXTRACT: Joi.string()
+          .valid(...PRICED_MODELS)
+          .allow('')
+          .optional(),
+        ASSISTANT_MONTHLY_BUDGET_USD: Joi.number().min(0).default(20),
+        ASSISTANT_DAILY_BUDGET_USD: Joi.number().min(0).default(3),
+        ASSISTANT_OWNER_NAMES: Joi.string().optional().allow(''),
+        ASSISTANT_OWN_PHONES: Joi.string().optional().allow(''),
+        ASSISTANT_PRIVATE_NAMES: Joi.string().optional().allow(''),
       }),
       validationOptions: {
         allowUnknown: true,
@@ -62,6 +85,7 @@ import { WhatsAppModule } from '@modules/whatsapp/whatsapp.module';
     AccountsModule,
     AdminModule,
     AlertsModule,
+    AssistantModule,
     BudgetRulesModule,
     BudgetsModule,
     ExpensesModule,
