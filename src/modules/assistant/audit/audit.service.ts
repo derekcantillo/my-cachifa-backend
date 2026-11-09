@@ -15,7 +15,13 @@ export type AuditAction =
   | 'GROUNDING_FAILED'
   | 'TOOL_ROUNDS_EXCEEDED'
   | 'REFUSAL'
-  | 'CONVERSATIONS_EXPIRED';
+  | 'CONVERSATIONS_EXPIRED'
+  | 'PROPOSAL_CREATED'
+  | 'PROPOSAL_APPROVED'
+  | 'PROPOSAL_REJECTED'
+  | 'BATCH_APPLIED'
+  | 'APPLY_FAILED'
+  | 'BATCH_REVERTED';
 
 /**
  * Only metadata: ids, kinds, counts, tokens, cost. Never message text,
