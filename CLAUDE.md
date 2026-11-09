@@ -36,5 +36,5 @@ Archivos, código y comentarios en inglés; explicaciones a Derek en español. C
 
 ## Estado (2026-11-08)
 - Pasos 1–5 de `docs/design-liabilities.md` en `main`; migraciones hasta `20261104223833_add_installment_plans` aplicadas en producción; código del paso 5 por confirmar desplegado.
-- **Asistente fases 1 y 2a** en `main`, sin desplegar: termómetro, chat de lectura y propuestas de movimientos que Derek aprueba, aplica (exige respaldo del día) y deshace por lote. Migraciones pendientes `20261109035942_…` y `20261109120000_…`; `docker-compose.prod.yml` monta el respaldo en `app`. Pasos: `docs/runbook-assistant.md`.
-- Pendiente: backup remoto (rclone), carga atrasada (`docs/runbook-credit-cards.md`), `prisma/verify-loan-repayment-links.sql`, retirar `monthYear`/`budgetPeriod`, tests de ledger/períodos/budgets. Fase 2: modelo `Debt`.
+- **Asistente fases 1 y 2a** en `main`, sin desplegar: termómetro, chat de lectura y propuestas de movimientos que Derek aprueba, aplica (exige respaldo del día) y deshace por lote. Migraciones pendientes `20261109035942_…` y `20261109120000_…`; `docker-compose.prod.yml` monta el respaldo en `app`. `docs/runbook-assistant.md`.
+- Pendiente: backup remoto (rclone), carga atrasada (`docs/runbook-credit-cards.md`), `verify-loan-repayment-links.sql`, retirar `monthYear`/`budgetPeriod`, modelo `Debt`.
