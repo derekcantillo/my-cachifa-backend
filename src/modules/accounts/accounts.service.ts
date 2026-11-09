@@ -6,7 +6,14 @@ import {
 import { Account, AccountType, Prisma, TransactionType } from '@prisma/client';
 import { CurrentUserService } from '@common/services/current-user.service';
 import { PrismaService } from '@modules/prisma/prisma.service';
+import { toFinancialCalendarDate } from '@common/utils/period.util';
 import { DEBIT_CARD_HOLDER_TYPES } from './account-types';
+import {
+  compareDates,
+  formatCalendarDate,
+  parseCalendarDate,
+  startOfNextFinancialDay,
+} from './lib/credit-card';
 import type { CreateAccountDto } from './dto/create-account.dto';
 import type { UpdateAccountDto } from './dto/update-account.dto';
 import {
@@ -64,6 +71,31 @@ const patched = <T>(value: T | undefined, current: T): T =>
 export interface IAccountBalance {
   account: Account;
   currentBalance: Prisma.Decimal;
+}
+
+/**
+ * How a balance at a past date was obtained:
+ * - `FROM_ANCHOR`: anchor + movements from the anchor to that day (exact).
+ * - `BEFORE_ANCHOR`: anchor − movements between that day and the anchor. Only
+ *   exact if every movement of that stretch is recorded in the app.
+ * - `NO_ANCHOR`: `initialBalance` + all movements up to that day.
+ */
+export type BalanceAtBasis = 'FROM_ANCHOR' | 'BEFORE_ANCHOR' | 'NO_ANCHOR';
+
+export interface IAccountBalanceAt {
+  accountId: string;
+  /** `YYYY-MM-DD` (Bogotá): the balance at the end of that day. */
+  date: string;
+  balance: number;
+  basis: BalanceAtBasis;
+  /** `initialBalanceDate` as ISO, or `null`. */
+  anchorDate: string | null;
+}
+
+/** `transactionDate` bounds; a missing bound is open. */
+interface DateRange {
+  gte?: Date;
+  lt?: Date;
 }
 
 /** Suman al saldo de la cuenta. */
@@ -213,6 +245,57 @@ export class AccountsService {
     );
   }
 
+  /**
+   * Balance of the account at the end of `date` (`YYYY-MM-DD`, Bogotá), with
+   * the same rules as `currentBalance`: the anchor is the 00:00 of the day
+   * after the bank balance, and a `TRANSFER` subtracts at its origin and adds
+   * at its destination. Read-only. 400 for a malformed or future date.
+   */
+  async balanceAt(
+    id: string,
+    date: string,
+    now: Date = new Date(),
+  ): Promise<IAccountBalanceAt> {
+    const userId = await this.currentUser.getUserId();
+    const account = await this.findOwned(id, userId);
+    const day = parseCalendarDate(date);
+    if (!day) {
+      throw new BadRequestException('date must be a valid YYYY-MM-DD');
+    }
+    if (compareDates(day, toFinancialCalendarDate(now)) > 0) {
+      throw new BadRequestException('date cannot be in the future');
+    }
+
+    const endOfDay = startOfNextFinancialDay(day);
+    const anchor = account.initialBalanceDate;
+    let balance: Prisma.Decimal;
+    let basis: BalanceAtBasis;
+    if (!anchor) {
+      balance = account.initialBalance.plus(
+        await this.netEffect(account.id, { lt: endOfDay }),
+      );
+      basis = 'NO_ANCHOR';
+    } else if (endOfDay >= anchor) {
+      balance = account.initialBalance.plus(
+        await this.netEffect(account.id, { gte: anchor, lt: endOfDay }),
+      );
+      basis = 'FROM_ANCHOR';
+    } else {
+      balance = account.initialBalance.minus(
+        await this.netEffect(account.id, { gte: endOfDay, lt: anchor }),
+      );
+      basis = 'BEFORE_ANCHOR';
+    }
+
+    return {
+      accountId: account.id,
+      date: formatCalendarDate(day),
+      balance: balance.toNumber(),
+      basis,
+      anchorDate: anchor ? anchor.toISOString() : null,
+    };
+  }
+
   private async findOwned(id: string, userId: string): Promise<Account> {
     const account = await this.prisma.account.findFirst({
       where: { id, userId },
@@ -324,14 +407,24 @@ export class AccountsService {
    * pagar una tarjeta sube su saldo hacia 0.
    */
   async computeCurrentBalance(account: Account): Promise<Prisma.Decimal> {
-    const dateFilter = account.initialBalanceDate
-      ? { transactionDate: { gte: account.initialBalanceDate } }
-      : {};
+    const effect = await this.netEffect(
+      account.id,
+      account.initialBalanceDate ? { gte: account.initialBalanceDate } : null,
+    );
+    return account.initialBalance.plus(effect);
+  }
+
+  /** What the account's movements in `range` add to its balance (negative = they subtract). `null` = all history. */
+  private async netEffect(
+    accountId: string,
+    range: DateRange | null,
+  ): Promise<Prisma.Decimal> {
+    const dateFilter = range ? { transactionDate: range } : {};
 
     const [increases, incomingTransfers, decreases] = await Promise.all([
       this.prisma.transaction.aggregate({
         where: {
-          accountId: account.id,
+          accountId,
           type: { in: BALANCE_INCREASING_TYPES },
           ...dateFilter,
         },
@@ -339,7 +432,7 @@ export class AccountsService {
       }),
       this.prisma.transaction.aggregate({
         where: {
-          toAccountId: account.id,
+          toAccountId: accountId,
           type: TransactionType.TRANSFER,
           ...dateFilter,
         },
@@ -347,7 +440,7 @@ export class AccountsService {
       }),
       this.prisma.transaction.aggregate({
         where: {
-          accountId: account.id,
+          accountId,
           type: { in: BALANCE_DECREASING_TYPES },
           ...dateFilter,
         },
@@ -360,6 +453,6 @@ export class AccountsService {
     );
     const decreaseTotal = decreases._sum.amount ?? ZERO;
 
-    return account.initialBalance.plus(increaseTotal).minus(decreaseTotal);
+    return increaseTotal.minus(decreaseTotal);
   }
 }

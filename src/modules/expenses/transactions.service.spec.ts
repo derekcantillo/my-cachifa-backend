@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Category, Prisma, TransactionType } from '@prisma/client';
 import type { CurrentUserService } from '@common/services/current-user.service';
 import type { BudgetRecalculationService } from '@modules/budgets/budget-recalculation.service';
@@ -572,5 +576,85 @@ describe('TransactionsService — transferencias (TRANSFER)', () => {
 
     expect(transactionDelete).toHaveBeenCalledWith({ where: { id: 'tx_1' } });
     expect(recalculateFrom).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TransactionsService.findByAccountAndRange', () => {
+  function rangeSetup() {
+    const findMany = jest.fn().mockResolvedValue([
+      transaction({ id: 'tx_a', accountId: SAVINGS }),
+      transaction({
+        id: 'tx_b',
+        type: TransactionType.TRANSFER,
+        category: Category.OTHER,
+        accountId: CASH,
+        toAccountId: SAVINGS,
+      }),
+    ]);
+    const prisma = {
+      account: {
+        findFirst: jest.fn(({ where }: { where: { id: string } }) =>
+          Promise.resolve(
+            OWNED_ACCOUNTS.includes(where.id) ? { id: where.id } : null,
+          ),
+        ),
+      },
+      transaction: { findMany },
+    };
+    const service = new TransactionsService(
+      prisma as unknown as PrismaService,
+      {
+        getUserId: jest.fn().mockResolvedValue(USER_ID),
+      } as unknown as CurrentUserService,
+      {} as BudgetRecalculationService,
+      {} as FinancialPeriodService,
+    );
+    return { service, findMany };
+  }
+
+  it('filtra por cuenta (origen o destino) y por días de Bogotá, del más viejo al más nuevo', async () => {
+    const { service, findMany } = rangeSetup();
+
+    const rows = await service.findByAccountAndRange(
+      SAVINGS,
+      '2026-10-01',
+      '2026-10-31',
+    );
+
+    expect(rows.map((row) => row.id)).toEqual(['tx_a', 'tx_b']);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: USER_ID,
+          OR: [{ accountId: SAVINGS }, { toAccountId: SAVINGS }],
+          transactionDate: {
+            gte: new Date('2026-10-01T05:00:00Z'),
+            lt: new Date('2026-11-01T05:00:00Z'),
+          },
+        },
+        orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
+      }),
+    );
+  });
+
+  it.each([
+    ['2026-10-31', '2026-10-01'],
+    ['2026-10-01', '2026-02-30'],
+    ['01/10/2026', '2026-10-31'],
+  ])('rechaza el rango %s → %s', async (from, to) => {
+    const { service, findMany } = rangeSetup();
+
+    await expect(
+      service.findByAccountAndRange(SAVINGS, from, to),
+    ).rejects.toThrow(BadRequestException);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('404 si la cuenta no es del usuario', async () => {
+    const { service } = rangeSetup();
+
+    await expect(
+      service.findByAccountAndRange('acc_other', '2026-10-01', '2026-10-31'),
+    ).rejects.toThrow(NotFoundException);
   });
 });

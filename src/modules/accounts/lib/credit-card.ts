@@ -58,9 +58,12 @@ export function formatCalendarDate({ year, month, day }: CalendarDate): string {
  * dentro del extracto y no se vuelve a contar.
  */
 export function startOfNextFinancialDay(date: CalendarDate): Date {
-  return new Date(
-    Date.UTC(date.year, date.month - 1, date.day + 1) - OFFSET_MS,
-  );
+  return startOfFinancialCalendarDay({ ...date, day: date.day + 1 });
+}
+
+/** 00:00 en Bogotá de `date`, como instante UTC (`Date.UTC` acepta día 0 o 32). */
+export function startOfFinancialCalendarDay(date: CalendarDate): Date {
+  return new Date(Date.UTC(date.year, date.month - 1, date.day) - OFFSET_MS);
 }
 
 export const compareDates = (a: CalendarDate, b: CalendarDate) =>

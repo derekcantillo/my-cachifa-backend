@@ -9,6 +9,12 @@ import { BudgetRecalculationService } from '@modules/budgets/budget-recalculatio
 import { CurrentUserService } from '@common/services/current-user.service';
 import { toMonthYear } from '@common/utils/month.util';
 import {
+  compareDates,
+  parseCalendarDate,
+  startOfFinancialCalendarDay,
+  startOfNextFinancialDay,
+} from '@modules/accounts/lib/credit-card';
+import {
   FinancialPeriodService,
   earliestDate,
   isSalary,
@@ -68,6 +74,50 @@ export class TransactionsService {
       where: { userId, periodId: period.id },
       include: TRANSACTION_ACCOUNTS_INCLUDE,
       orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    return transactions.map(toTransactionResponse);
+  }
+
+  /**
+   * Movements of one account between two Bogotá days (`YYYY-MM-DD`, both
+   * included), oldest first: where the account is the origin (`accountId`) or
+   * the destination of a `TRANSFER` (`toAccountId`). Unlike `findAll` it does
+   * not depend on periods. Read-only; 404 if the account is not the user's.
+   */
+  async findByAccountAndRange(
+    accountId: string,
+    from: string,
+    to: string,
+  ): Promise<ITransactionResponse[]> {
+    const userId = await this.currentUser.getUserId();
+    const fromDay = parseCalendarDate(from);
+    const toDay = parseCalendarDate(to);
+    if (!fromDay || !toDay) {
+      throw new BadRequestException('from and to must be valid YYYY-MM-DD');
+    }
+    if (compareDates(fromDay, toDay) > 0) {
+      throw new BadRequestException('from cannot be after to');
+    }
+    const account = await this.prisma.account.findFirst({
+      where: { id: accountId, userId },
+      select: { id: true },
+    });
+    if (!account) {
+      throw new NotFoundException(`Account ${accountId} not found`);
+    }
+
+    const transactions = await this.prisma.transaction.findMany({
+      where: {
+        userId,
+        OR: [{ accountId }, { toAccountId: accountId }],
+        transactionDate: {
+          gte: startOfFinancialCalendarDay(fromDay),
+          lt: startOfNextFinancialDay(toDay),
+        },
+      },
+      include: TRANSACTION_ACCOUNTS_INCLUDE,
+      orderBy: [{ transactionDate: 'asc' }, { createdAt: 'asc' }],
     });
 
     return transactions.map(toTransactionResponse);

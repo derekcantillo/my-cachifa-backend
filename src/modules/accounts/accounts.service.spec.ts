@@ -1,3 +1,4 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
   AccountType,
   Prisma,
@@ -23,7 +24,7 @@ interface AggregateWhere {
   accountId?: string;
   toAccountId?: string;
   type?: TransactionType | { in: TransactionType[] };
-  transactionDate?: { gte: Date };
+  transactionDate?: { gte?: Date; lt?: Date };
 }
 
 function account(
@@ -82,18 +83,20 @@ function matches(row: StoredTransaction, where: AggregateWhere): boolean {
   if (typeof where.type === 'object' && !where.type.in.includes(row.type)) {
     return false;
   }
-  if (
-    where.transactionDate &&
-    row.transactionDate < where.transactionDate.gte
-  ) {
-    return false;
-  }
+  const range = where.transactionDate;
+  if (range?.gte && row.transactionDate < range.gte) return false;
+  if (range?.lt && row.transactionDate >= range.lt) return false;
   return true;
 }
 
 function setup(accounts: Account[], transactions: StoredTransaction[]) {
   const prisma = {
-    account: { findMany: jest.fn().mockResolvedValue(accounts) },
+    account: {
+      findMany: jest.fn().mockResolvedValue(accounts),
+      findFirst: jest.fn(({ where }: { where: { id: string } }) =>
+        Promise.resolve(accounts.find((item) => item.id === where.id) ?? null),
+      ),
+    },
     transaction: {
       aggregate: jest.fn(({ where }: { where: AggregateWhere }) => {
         const rows = transactions.filter((row) => matches(row, where));
@@ -277,5 +280,93 @@ describe('AccountsService — saldos', () => {
       ['savings', 750_000],
       ['cash', 250_000],
     ]);
+  });
+});
+
+describe('AccountsService.balanceAt', () => {
+  // Anchored at 00:00 Bogotá of 1 Nov (the bank balance at the end of 31 Oct).
+  const NOV_1 = new Date('2026-11-01T05:00:00Z');
+  const NOW = new Date('2026-11-08T15:00:00Z');
+  const savings = account(
+    'savings',
+    AccountType.SAVINGS_ACCOUNT,
+    1_000_000,
+    NOV_1,
+  );
+  const movements = [
+    // 30 Oct at 20:00 Bogotá (already 31 Oct in UTC): inside the anchor.
+    tx(TransactionType.EXPENSE, 50_000, 'savings', '2026-10-31T01:00:00Z'),
+    tx(TransactionType.INCOME, 200_000, 'savings', '2026-10-31T15:00:00Z'),
+    tx(TransactionType.EXPENSE, 30_000, 'savings', '2026-11-03T15:00:00Z'),
+    tx(
+      TransactionType.TRANSFER,
+      100_000,
+      'cash',
+      '2026-11-05T15:00:00Z',
+      'savings',
+    ),
+  ];
+
+  it.each([
+    ['2026-11-08', 1_070_000, 'FROM_ANCHOR'],
+    ['2026-11-04', 970_000, 'FROM_ANCHOR'],
+    ['2026-10-31', 1_000_000, 'FROM_ANCHOR'],
+    ['2026-10-30', 800_000, 'BEFORE_ANCHOR'],
+    ['2026-10-29', 850_000, 'BEFORE_ANCHOR'],
+  ])('al cierre del %s el saldo es %d (%s)', async (date, expected, basis) => {
+    const service = setup([savings], movements);
+
+    const result = await service.balanceAt('savings', date, NOW);
+
+    expect(result).toEqual({
+      accountId: 'savings',
+      date,
+      balance: expected,
+      basis,
+      anchorDate: NOV_1.toISOString(),
+    });
+  });
+
+  it('el saldo de hoy es el currentBalance', async () => {
+    const service = setup([savings], movements);
+
+    const [current] = await service.findAll();
+    const today = await service.balanceAt('savings', '2026-11-08', NOW);
+
+    expect(today.balance).toBe(current.currentBalance);
+  });
+
+  it('sin ancla suma todo el historial hasta ese día', async () => {
+    const cash = account('cash', AccountType.CASH, 0, null);
+    const service = setup(
+      [cash],
+      [
+        tx(TransactionType.INCOME, 100_000, 'cash', '2026-10-01T15:00:00Z'),
+        tx(TransactionType.EXPENSE, 40_000, 'cash', '2026-10-05T15:00:00Z'),
+      ],
+    );
+
+    await expect(
+      service.balanceAt('cash', '2026-10-02', NOW),
+    ).resolves.toMatchObject({ balance: 100_000, basis: 'NO_ANCHOR' });
+  });
+
+  it.each(['2026-11-09', '2026-02-30', '8/11/2026'])(
+    'rechaza la fecha %s',
+    async (date) => {
+      const service = setup([savings], movements);
+
+      await expect(service.balanceAt('savings', date, NOW)).rejects.toThrow(
+        BadRequestException,
+      );
+    },
+  );
+
+  it('404 si la cuenta no es del usuario', async () => {
+    const service = setup([savings], movements);
+
+    await expect(service.balanceAt('other', '2026-11-01', NOW)).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });
