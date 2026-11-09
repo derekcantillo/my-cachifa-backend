@@ -42,7 +42,7 @@ pnpm start:dev                # http://localhost:3000/api/v1
 
 ## Módulos (`src/modules`)
 
-accounts · admin · alerts · budget-rules · budgets · **expenses** (CRUD de transacciones) · financial-periods · goals · health · loans · net-worth · period-ledger · prisma · recurring-expenses · reports · settings · whatsapp. Lo compartido (guard de API key, filtros, pipes, utilidades de período y moneda) está en `src/common`.
+accounts · admin · alerts · assistant · budget-rules · budgets · **expenses** (CRUD de transacciones) · financial-periods · goals · health · loans · net-worth · period-ledger · prisma · recurring-expenses · reports · settings · whatsapp. Lo compartido (guard de API key, filtros, pipes, utilidades de período y moneda) está en `src/common`.
 
 ## Endpoints principales
 
