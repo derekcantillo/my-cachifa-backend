@@ -120,15 +120,15 @@ enum AlertType {
 // ─── Models ───────────────────────────────────────────────────
 
 model User {
-  id                      String                 @id @default(cuid())
-  waNumber                String                 @unique @map("wa_number")
+  id                      String                  @id @default(cuid())
+  waNumber                String                  @unique @map("wa_number")
   name                    String?
   /**
    * % del ingreso disponible que se recomienda destinar a ahorro/metas.
    */
-  targetSavingsPercentage Decimal                @default(30.00) @map("target_savings_percentage") @db.Decimal(5, 2)
-  createdAt               DateTime               @default(now()) @map("created_at")
-  updatedAt               DateTime               @updatedAt @map("updated_at")
+  targetSavingsPercentage Decimal                 @default(30.00) @map("target_savings_percentage") @db.Decimal(5, 2)
+  createdAt               DateTime                @default(now()) @map("created_at")
+  updatedAt               DateTime                @updatedAt @map("updated_at")
   transactions            Transaction[]
   budgets                 Budget[]
   budgetRules             BudgetRule[]
@@ -141,6 +141,8 @@ model User {
   financialPeriods        FinancialPeriod[]
   institutions            FinancialInstitution[]
   installmentPlans        InstallmentPlan[]
+  assistantConversations  AssistantConversation[]
+  assistantAuditLogs      AssistantAuditLog[]
 
   @@map("users")
 }
@@ -580,4 +582,70 @@ model FinancialPeriod {
 
   @@unique([userId, startDate])
   @@map("financial_periods")
+}
+
+// ─── Asistente de IA (docs/design-ai-assistant.md, fase 1) ─────
+
+/**
+ * Conversación del chat del asistente (B.7, J.5). `messages` es lo que se le
+ * envió al modelo (seudonimizado: nombres, teléfonos y números de cuenta
+ * van como fichas) y `turns` lo que muestra la web. `pseudonyms` es la tabla
+ * ficha → valor real para mostrar la respuesta con los datos reales: vive
+ * solo en el servidor. La fila vence a los 30 días y un cron la borra.
+ */
+model AssistantConversation {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  /// `MessageParam[]` de la API de Anthropic, tal como se envió (bloques de razonamiento incluidos).
+  messages   Json     @default("[]")
+  /// `{ role, text, unverified[], at }[]` para la web, todavía con fichas.
+  turns      Json     @default("[]")
+  /// `{ "PERSONA_1": "…" }`: ficha → valor real. Nunca sale hacia el modelo.
+  pseudonyms Json     @default("{}")
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+  @@index([expiresAt])
+  @@map("assistant_conversations")
+}
+
+/**
+ * Auditoría del asistente (B.8): una fila por llamada al modelo, por lectura
+ * de una herramienta y por bloqueo (tope de gasto, verificador de cifras).
+ * Solo metadatos: nunca el contenido de los mensajes, montos ni
+ * descripciones. `costMicroUsd` (millonésimas de dólar) alimenta los topes de
+ * gasto. Se conserva cuando la conversación vence, por eso
+ * `conversationId` no es una FK.
+ */
+model AssistantAuditLog {
+  id               String   @id @default(cuid())
+  userId           String   @map("user_id")
+  at               DateTime @default(now())
+  /// DEREK | ASSISTANT | SYSTEM
+  actor            String
+  /// MODEL_CALL | TOOL_READ | BUDGET_BLOCKED | GROUNDING_FAILED | MODEL_ERROR | ...
+  action           String
+  conversationId   String?  @map("conversation_id")
+  toolName         String?  @map("tool_name")
+  /// Qué tipo de datos se enviaron, sin los datos: `{ rows: 42, periods: 1 }`.
+  dataScope        Json?    @map("data_scope")
+  model            String?
+  inputTokens      Int?     @map("input_tokens")
+  outputTokens     Int?     @map("output_tokens")
+  cacheReadTokens  Int?     @map("cache_read_tokens")
+  cacheWriteTokens Int?     @map("cache_write_tokens")
+  costMicroUsd     Int?     @map("cost_micro_usd")
+  /// `request-id` de Anthropic, para rastrear una respuesta sin guardar su contenido.
+  requestId        String?  @map("request_id")
+  stopReason       String?  @map("stop_reason")
+  errorCode        String?  @map("error_code")
+  durationMs       Int?     @map("duration_ms")
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, at])
+  @@index([conversationId])
+  @@map("assistant_audit_log")
 }
