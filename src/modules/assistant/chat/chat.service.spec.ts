@@ -27,13 +27,19 @@ import {
   type PseudonymizerRules,
 } from '../privacy/pseudonymizer';
 import type { PrivacyService } from '../privacy/privacy.service';
+import { ProposeToolsService } from '../tools/propose-tools.service';
 import {
   READ_TOOLS,
   ToolInputError,
   type ReadToolsService,
   type ToolOutput,
 } from '../tools/read-tools.service';
-import { ChatService, MAX_TOOL_ROUNDS, type ChatTurn } from './chat.service';
+import {
+  CHAT_TOOLS,
+  ChatService,
+  MAX_TOOL_ROUNDS,
+  type ChatTurn,
+} from './chat.service';
 import { CHAT_SYSTEM_PROMPT } from './system-prompt';
 
 // Synthetic data only.
@@ -133,6 +139,15 @@ function setup(
       return Promise.resolve({ result: toolOutputs[name], scope: { rows: 1 } });
     }),
   };
+  const propose = {
+    execute: jest.fn((conversationId: string, name: string, input: unknown) =>
+      Promise.resolve({
+        batchId: 'batch_1',
+        result: { proposalId: 'prop_1', name, input, conversationId },
+        scope: { proposals: 1 },
+      }),
+    ),
+  };
   const audit: AuditEntry[] = [];
   const auditService = {
     record: jest.fn((entry: AuditEntry) => {
@@ -156,6 +171,7 @@ function setup(
     } as unknown as CurrentUserService,
     llm,
     tools as unknown as ReadToolsService,
+    propose as unknown as ProposeToolsService,
     {
       pseudonymizerFor: (_userId: string, existing: Record<string, string>) =>
         Promise.resolve(new Pseudonymizer(RULES, existing)),
@@ -166,7 +182,15 @@ function setup(
   );
   const requests = () =>
     llm instanceof FakeLlmClient ? llm.requests : ([] as LlmRequest[]);
-  return { service, tools, audit, budget, requests, stored: () => stored };
+  return {
+    service,
+    tools,
+    propose,
+    audit,
+    budget,
+    requests,
+    stored: () => stored,
+  };
 }
 
 const send = (service: ChatService, text: string) =>
@@ -318,7 +342,10 @@ describe('ChatService — bucle de herramientas', () => {
       maxTokens: 8000,
     });
     expect(request?.tools.map((tool) => tool.name)).toEqual(
-      [...READ_TOOLS.map((tool) => tool.name)].sort(),
+      CHAT_TOOLS.map((tool) => tool.name),
+    );
+    expect(request?.tools.map((tool) => tool.name)).toEqual(
+      [...(request?.tools.map((tool) => tool.name) ?? [])].sort(),
     );
     expect(request?.tools.every((tool) => tool.strict === true)).toBe(true);
     // The date and screen go in the user turn, after the cached prefix.
@@ -480,5 +507,90 @@ describe('ChatService — errores y topes', () => {
     await expect(service.sendMessage('other', 'Hola', {}, NOW)).rejects.toThrow(
       NotFoundException,
     );
+  });
+});
+
+describe('ChatService — propuestas', () => {
+  it('el modelo propone, el chat guarda el lote y nada se aplica; el texto llega con los nombres reales', async () => {
+    const { service, propose, requests } = setup([
+      {
+        content: [
+          toolUseBlock('t1', 'propose_transfer', {
+            fromAccountId: 'savings',
+            toAccountId: 'visa',
+            amount: 150_000,
+            description: 'Pago a PERSONA_1',
+            transactionDate: null,
+            reason: 'Pidió pagar la tarjeta',
+          }),
+        ],
+        stopReason: 'tool_use',
+      },
+      {
+        content: [
+          textBlock(
+            'Propuse el pago de 150.000. Revísalo y aplícalo en el lote.',
+          ),
+        ],
+        stopReason: 'end_turn',
+      },
+    ]);
+
+    const reply = await send(
+      service,
+      'Paga 150.000 de la VISA, a Carlos Pérez',
+    );
+
+    // The tokens the model wrote are stored as the real values.
+    expect(propose.execute).toHaveBeenCalledWith(
+      CONV_ID,
+      'propose_transfer',
+      expect.objectContaining({ description: 'Pago a Carlos Pérez' }),
+    );
+    expect(reply.proposals).toEqual({ batchId: 'batch_1', created: 1 });
+    expect(reply.reply.toolsUsed).toEqual(['propose_transfer']);
+    // The model sees the proposal tools, and its prompt says it cannot apply.
+    expect(requests()[0]?.tools.map((t) => t.name)).toEqual(
+      expect.arrayContaining([
+        'propose_create_transaction',
+        'propose_transfer',
+        'propose_update_transaction',
+        'propose_delete_transaction',
+        'search_transactions',
+      ]),
+    );
+    expect(requests()[0]?.system).toMatch(/changes nothing/);
+    expect(reply.reply.status).toBe('OK');
+  });
+
+  it('una propuesta inválida vuelve al modelo como error de herramienta', async () => {
+    const { service, propose, requests } = setup([
+      {
+        content: [
+          toolUseBlock('t1', 'propose_delete_transaction', {
+            transactionId: 'x',
+            reason: 'r',
+          }),
+        ],
+        stopReason: 'tool_use',
+      },
+      { content: [textBlock('No pude proponerlo.')], stopReason: 'end_turn' },
+    ]);
+    propose.execute.mockRejectedValueOnce(
+      new ToolInputError(
+        'Loan movements are managed from /loans, not from here',
+      ),
+    );
+
+    const reply = await send(service, 'Borra ese préstamo');
+
+    const second = requests()[1]?.messages ?? [];
+    const results = second[second.length - 1]
+      ?.content as Anthropic.ToolResultBlockParam[];
+    expect(results[0]).toMatchObject({
+      is_error: true,
+      content: 'Loan movements are managed from /loans, not from here',
+    });
+    expect(reply.proposals).toBeNull();
   });
 });

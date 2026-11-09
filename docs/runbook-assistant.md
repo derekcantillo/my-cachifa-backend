@@ -157,3 +157,43 @@ petición. Hay que revisarlo antes de seguir: la caché es el ahorro más grande
 | Chat 429 "Llegaste al tope…" | Tope de la app; se reinicia el día 1 o al día siguiente |
 | 429 sin ese texto | El límite de 10 peticiones por minuto de `/assistant/*` |
 | Chat 409 "Esta conversación ya es muy larga" | 40 mensajes: abrir otra conversación |
+
+---
+
+# Fase 2a: propuestas de movimientos, aprobar, aplicar y deshacer
+
+Agrega al asistente cuatro herramientas de **propuesta** (crear, transferir —también pago de tarjeta—, editar y borrar un movimiento) y el motor que las aplica. Nada se aplica solo: el modelo solo agrega propuestas a un lote borrador; tú aprobas o rechazas cada una; "aplicar" es una llamada aparte.
+
+Migración nueva: `20261109120000_add_assistant_batches_and_proposals` (aditiva: `assistant_batches`, `assistant_proposals` y tres enums). Probada con `scripts/test-migration-on-copy.sh`; **no está aplicada en producción**.
+
+## Pasos de despliegue
+
+1. **Backup del día:** `scripts/backup-now.sh`. Ahora deja además `~/cachifa-backups/status/last-verified.json` (legible, sin dumps al lado). Ese archivo es el que ve el contenedor.
+2. **El `docker-compose.prod.yml` cambió:** el contenedor `app` monta, en solo lectura, el volumen de estado del servicio `backup` (`/backup-status`) y la carpeta `~/cachifa-backups/status` (`/backup-marker`; otra ruta con `BACKUP_MARKER_DIR` en el `.env`). Como cambia el contenedor, hay que recrearlo (`up -d app`). Los dumps no se montan.
+3. Desplegar como en la fase 1 (`build app`, `migrate status`: pendiente solo `20261109120000_…`, `migrate deploy`, `up -d app`).
+4. Variables nuevas (opcionales): `ASSISTANT_BACKUP_MARKER_DIR` (por defecto `/backup-marker`) y `ASSISTANT_BACKUP_STATUS_DIR` (`/backup-status`): dónde ve el contenedor esos montajes.
+
+## Cómo se usa (API)
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /assistant/batches?limit=` | Lotes, el más nuevo primero, con el conteo de propuestas por estado |
+| `GET /assistant/batches/:id` | El lote con sus propuestas (cuerpo, vista previa del saldo y presupuesto, estado, error) |
+| `PATCH /assistant/proposals/:id` | `{ "status": "APPROVED" \| "REJECTED" }`. El primero mueve el lote de `DRAFT` a `IN_REVIEW` |
+| `POST /assistant/batches/:id/apply` | `{ "confirm": true }`. Aplica las aprobadas. Exige el respaldo de hoy (409 con el comando si falta) |
+| `POST /assistant/batches/:id/rollback` | Cuerpo `{}`. Deshace el lote del más nuevo al más viejo; no exige respaldo |
+
+- Con `Content-Type: application/json` los `POST` sin datos necesitan cuerpo `{}` (Fastify rechaza uno vacío).
+- Aplicar va en grupos de 25: tras cada grupo compara el saldo real de las cuentas tocadas con el esperado. Si no cuadra, o si una propuesta falla, se detiene: el lote queda `PARTIALLY_APPLIED` (o `FAILED` si no se aplicó nada) y lo aplicado se puede deshacer.
+- Si un movimiento que una propuesta edita o borra cambió después de proponerla, no se aplica nada: esas propuestas vuelven a `PENDING` con una nota y el lote sigue en revisión.
+- Deshacer se detiene en el primer conflicto (`REVERT_CONFLICT`: editaste el movimiento después). Arregla a mano (o borra el movimiento) y vuelve a llamar a `rollback`: retoma donde quedó. Lo que ya no existe cuenta como deshecho.
+- Un borrador sin revisar vence a los 7 días. Un lote tiene máximo 300 propuestas.
+
+## Verificar el respaldo
+
+```bash
+docker compose -f docker-compose.prod.yml exec app ls /backup-marker /backup-status
+docker compose -f docker-compose.prod.yml exec app cat /backup-marker/last-verified.json   # "day" de hoy (Bogotá)
+```
+
+Vale cualquiera de los dos: la marca de `backup-now.sh` con el día de hoy, o un `lastSuccessAt` de hoy en `last_backup.json` del servicio de respaldo.

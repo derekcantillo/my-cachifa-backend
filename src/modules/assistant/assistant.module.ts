@@ -13,6 +13,7 @@ import { RecurringExpensesModule } from '@modules/recurring-expenses/recurring-e
 import { ReportsModule } from '@modules/reports/reports.module';
 import { AssistantController } from './assistant.controller';
 import { AuditService } from './audit/audit.service';
+import { BackupCheckService } from './backup/backup-check.service';
 import { BudgetGuardService } from './budget/budget-guard.service';
 import { ChatService } from './chat/chat.service';
 import { ConversationPurgeCron } from './chat/conversation-purge.cron';
@@ -21,6 +22,10 @@ import { AnthropicLlmClient } from './llm/anthropic-llm.client';
 import { FakeLlmClient } from './llm/fake-llm.client';
 import { AssistantLlmClient } from './llm/llm-client';
 import { PrivacyService } from './privacy/privacy.service';
+import { ApplyEngineService } from './proposals/apply-engine.service';
+import { MovementProposalsService } from './proposals/movement-proposals.service';
+import { ProposalsService } from './proposals/proposals.service';
+import { ProposeToolsService } from './tools/propose-tools.service';
 import { ReadToolsService } from './tools/read-tools.service';
 import { UsageService } from './usage.service';
 
@@ -51,12 +56,17 @@ import { UsageService } from './usage.service';
           : new AnthropicLlmClient(anthropicApiKey);
       },
     },
+    ApplyEngineService,
     AuditService,
+    BackupCheckService,
     BudgetGuardService,
     ChatService,
     ConversationPurgeCron,
     HealthScoreService,
+    MovementProposalsService,
     PrivacyService,
+    ProposalsService,
+    ProposeToolsService,
     ReadToolsService,
     UsageService,
   ],

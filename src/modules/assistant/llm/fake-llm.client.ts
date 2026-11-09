@@ -28,25 +28,55 @@ export function toolUseBlock(
   return { type: 'tool_use', id, name, input, caller: { type: 'direct' } };
 }
 
-/** `ASSISTANT_LLM=fake`: reads the overview once, then answers a fixed text. */
+/** `FAKE_TOOL <name> <json input>` in a user message: the fake model calls that tool. */
+const FAKE_TOOL = /FAKE_TOOL (\w+) (\{.*\})/s;
+
+function lastUserText(request: LlmRequest): string {
+  const last = request.messages[request.messages.length - 1];
+  if (!last) return '';
+  if (typeof last.content === 'string') return last.content;
+  return last.content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n');
+}
+
+/**
+ * `ASSISTANT_LLM=fake`: with `FAKE_TOOL <name> <json>` in the message it calls
+ * that tool once (so the proposal flow can be tested on a copy without a real
+ * model); otherwise it reads the overview once. Then it answers a fixed text.
+ */
 export const DEFAULT_FAKE_SCRIPT: FakeStep = (request) => {
   const last = request.messages[request.messages.length - 1];
   const afterTool =
     Array.isArray(last?.content) &&
     last.content.some((block) => block.type === 'tool_result');
-  return afterTool
-    ? {
-        content: [
-          textBlock(
-            'Respuesta de prueba (ASSISTANT_LLM=fake): consulté get_overview y no llamé a ningún modelo.',
-          ),
-        ],
-        stopReason: 'end_turn',
-      }
-    : {
-        content: [toolUseBlock(`fake_${Date.now()}`, 'get_overview', {})],
-        stopReason: 'tool_use',
-      };
+  if (afterTool) {
+    return {
+      content: [
+        textBlock(
+          'Respuesta de prueba (ASSISTANT_LLM=fake): no llamé a ningún modelo.',
+        ),
+      ],
+      stopReason: 'end_turn',
+    };
+  }
+  const scripted = FAKE_TOOL.exec(lastUserText(request));
+  if (scripted) {
+    return {
+      content: [
+        toolUseBlock(
+          `fake_${Date.now()}`,
+          scripted[1],
+          JSON.parse(scripted[2]) as Record<string, unknown>,
+        ),
+      ],
+      stopReason: 'tool_use',
+    };
+  }
+  return {
+    content: [toolUseBlock(`fake_${Date.now()}`, 'get_overview', {})],
+    stopReason: 'tool_use',
+  };
 };
 
 /**

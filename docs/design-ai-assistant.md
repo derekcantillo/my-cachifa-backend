@@ -1,7 +1,7 @@
 # Diseño: asistente de IA dentro de Cachifa
 
 > Estado: **versión 1, decidida** (respuestas de Derek en "Decisiones tomadas", al final).
-> **Fase 1 implementada** el 2026-11-08 (migración `20261109035942_add_assistant_audit_and_conversations`,
+> **Fase 1 y 2a implementadas** (2a: 2026-11-09, migración `20261109120000_add_assistant_batches_and_proposals`, sin aplicar). Fase 1: 2026-11-08 (migración `20261109035942_add_assistant_audit_and_conversations`,
 > sin aplicar en producción; pasos en `docs/runbook-assistant.md`). Fases 2 a 5 pendientes.
 > Fecha del diseño: 2026-11-05. Repo: `my-cachifa-backend` (con impacto en `my-cashifa-web` y en el bot de WhatsApp).
 >
@@ -1003,3 +1003,13 @@ Derek respondió la sección J el 2026-11-08: **se aplican las 15 recomendacione
   - Se borró completo (`src/modules/ai`).
   - Sus reglas de monto ("38mil", "280") siguen en el historial de git (`git show 7ed0b94:src/modules/ai/prompts/classifier.prompt.ts`) para escribir `parseCopAmount` en la fase 5.
   - Mientras tanto, con `WHATSAPP_REPLIES_ENABLED=true` el bot responde un aviso fijo.
+
+### Cómo quedó la fase 2a (propuestas de movimientos)
+
+- **Solo movimientos:** `CREATE_TRANSACTION`, `CREATE_TRANSFER` (con el pago de tarjeta), `UPDATE_TRANSACTION` y `DELETE_TRANSACTION`. Préstamos, planes, anclas, metas y presupuestos siguen fuera.
+- **Tablas** como en B.5, más `inverse` (la operación inversa) y `apply_order` (para deshacer en orden). `targetUpdatedAt` guarda el `updatedAt` **leído de nuevo** tras escribir: `create` y `update` responden con la fila de antes de asignar el período, y esa fecha ya no sería la real.
+- **Aprobación:** `PATCH /assistant/proposals/:id` solo aprueba o rechaza; **editar el cuerpo de una propuesta no está** (el modelo propone otra).
+- **Alcance:** `scope` del lote (tipos, cuentas, fechas). El lote del chat permite los cuatro tipos en cualquier cuenta; "Evaluar" lo acotará en la fase 3. Una sola propuesta por movimiento en un lote.
+- **Verificación del saldo** por grupo de 25 con el saldo real (`computeCurrentBalance`) contra el anterior más los efectos que dejó cada propuesta, calculados de lo que el servicio devolvió (centavos enteros; lo anterior al ancla no mueve el saldo).
+- **Respaldo (B.6):** se leen dos montajes de solo lectura; la marca de `backup-now.sh` va también a `~/cachifa-backups/status/` (la original sigue para `catchup`).
+- **No hay "aprobar todo"** ni cambiar el cuerpo; se agregan cuando la web los pida.

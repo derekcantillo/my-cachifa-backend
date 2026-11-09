@@ -32,6 +32,8 @@ export class ToolInputError extends Error {}
 
 export interface ToolOutput {
   result: unknown;
+  /** Set by proposal tools: the draft batch the proposal went into. */
+  batchId?: string;
   /** What kind of data went out, for the audit log (never the data). */
   scope: Record<string, number>;
 }

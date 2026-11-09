@@ -178,6 +178,25 @@ export class Pseudonymizer {
     return text.replace(TOKEN, (token) => this.tokens[token] ?? token);
   }
 
+  /** `reveal` over every string of a value (for what the model sends back, e.g. a proposal's description). */
+  revealDeep<T>(value: T): T {
+    if (typeof value === 'string') return this.reveal(value) as T;
+    if (Array.isArray(value)) {
+      return (value as unknown[]).map((item) =>
+        this.revealDeep(item),
+      ) as unknown as T;
+    }
+    if (value !== null && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+          k,
+          this.revealDeep(v),
+        ]),
+      ) as T;
+    }
+    return value;
+  }
+
   private tokenFor(prefix: string, key: string, original: string): string {
     const existing = this.byValue.get(`${prefix}:${key}`);
     if (existing) return existing;

@@ -1,10 +1,15 @@
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
+  IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 
@@ -33,4 +38,24 @@ export class SendMessageDto {
   @ValidateNested()
   @Type(() => ChatContextDto)
   context?: ChatContextDto;
+}
+
+export class DecideProposalDto {
+  @IsIn(['APPROVED', 'REJECTED'])
+  status!: 'APPROVED' | 'REJECTED';
+}
+
+export class ApplyBatchDto {
+  /** Must be `true`: applying is never implicit. */
+  @IsBoolean()
+  confirm!: boolean;
+}
+
+export class ListBatchesQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

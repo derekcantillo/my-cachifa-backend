@@ -27,13 +27,27 @@ import {
 import { costMicroUsd } from '../llm/pricing';
 import type { Pseudonymizer, PseudonymMap } from '../privacy/pseudonymizer';
 import { PrivacyService } from '../privacy/privacy.service';
-import { ReadToolsService, ToolInputError } from '../tools/read-tools.service';
+import {
+  PROPOSE_TOOLS,
+  ProposeToolsService,
+} from '../tools/propose-tools.service';
+import {
+  READ_TOOLS,
+  ReadToolsService,
+  ToolInputError,
+  type ToolOutput,
+} from '../tools/read-tools.service';
 import { verifyNumbers } from './number-grounding';
 import {
   CHAT_SYSTEM_PROMPT,
   GROUNDING_RETRY_PREFIX,
   groundingRetryMessage,
 } from './system-prompt';
+
+/** Read tools and proposal tools, sorted by name so the cached prefix never changes. */
+export const CHAT_TOOLS = [...READ_TOOLS, ...PROPOSE_TOOLS].sort((a, b) =>
+  a.name.localeCompare(b.name),
+);
 
 /** B.3: chat limits per call and per message. */
 export const CHAT_MAX_TOKENS = 8_000;
@@ -82,6 +96,8 @@ export interface IChatReply {
     unverifiedFigures: string[];
     toolsUsed: string[];
   };
+  /** Proposals the assistant added this turn (nothing is applied: Derek reviews the batch). */
+  proposals: { batchId: string; created: number } | null;
   usage: { turnCostUsd: number; budget: BudgetStatus };
 }
 
@@ -175,6 +191,7 @@ export class ChatService {
     private readonly currentUser: CurrentUserService,
     private readonly llm: AssistantLlmClient,
     private readonly tools: ReadToolsService,
+    private readonly proposeTools: ProposeToolsService,
     private readonly privacy: PrivacyService,
     private readonly audit: AuditService,
     private readonly budget: BudgetGuardService,
@@ -258,6 +275,7 @@ export class ChatService {
     });
 
     const toolsUsed: string[] = [];
+    const proposed = { batchId: null as string | null, created: 0 };
     let turnCost = 0;
     let toolRounds = 0;
     let groundingRetries = 0;
@@ -299,6 +317,7 @@ export class ChatService {
             message.content,
             pseudonymizer,
             toolsUsed,
+            proposed,
           ),
         );
         continue;
@@ -386,6 +405,9 @@ export class ChatService {
         ),
         toolsUsed,
       },
+      proposals: proposed.batchId
+        ? { batchId: proposed.batchId, created: proposed.created }
+        : null,
       usage: {
         turnCostUsd: Math.round(turnCost / 100) / 10_000,
         budget: await this.budget.status(userId),
@@ -430,7 +452,7 @@ export class ChatService {
       response = await this.llm.create({
         model,
         system: CHAT_SYSTEM_PROMPT,
-        tools: this.tools.definitions,
+        tools: CHAT_TOOLS,
         messages,
         maxTokens: CHAT_MAX_TOKENS,
         effort: 'low',
@@ -482,6 +504,7 @@ export class ChatService {
     content: Anthropic.ContentBlock[],
     pseudonymizer: Pseudonymizer,
     toolsUsed: string[],
+    proposed: { batchId: string | null; created: number },
   ): Promise<Anthropic.MessageParam> {
     const calls = content.filter(
       (block): block is Anthropic.ToolUseBlock => block.type === 'tool_use',
@@ -490,7 +513,21 @@ export class ChatService {
     for (const call of calls) {
       toolsUsed.push(call.name);
       try {
-        const output = await this.tools.execute(call.name, call.input);
+        let output: ToolOutput;
+        if (ProposeToolsService.handles(call.name)) {
+          // The model wrote tokens (PERSONA_1…) in the text: store the real values.
+          output = await this.proposeTools.execute(
+            conversationId,
+            call.name,
+            pseudonymizer.revealDeep(call.input),
+          );
+          if (output.batchId) {
+            proposed.batchId = output.batchId;
+            proposed.created += 1;
+          }
+        } else {
+          output = await this.tools.execute(call.name, call.input);
+        }
         results.push({
           type: 'tool_result',
           tool_use_id: call.id,
