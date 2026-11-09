@@ -85,10 +85,10 @@ DATABASE_URL=postgresql://postgres:<misma contraseña>@cachifa_db:5432/cachifa_d
 # ─── Cloudflare Tunnel ───────────────────────────────
 CLOUDFLARE_TUNNEL_TOKEN=<token del túnel en el panel de Cloudflare>
 
-# ─── AI Provider ─────────────────────────────────────
-AI_PROVIDER=gemini
-GEMINI_API_KEY=<key>
-# ANTHROPIC_API_KEY=<key>   # solo si AI_PROVIDER=anthropic
+# ─── Asistente de IA (Anthropic) ─────────────────────
+# Opcional: sin clave, el chat del asistente responde 503 y el resto funciona.
+# Pasos y variables del asistente: docs/runbook-assistant.md.
+ANTHROPIC_API_KEY=<key>
 
 # ─── WhatsApp (pausado, pero obligatorio) ────────────
 # La validación Joi de AppModule marca estas cinco como `required()`. Con

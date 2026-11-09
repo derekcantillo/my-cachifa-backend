@@ -6,53 +6,54 @@ import type {
   ISendMessagePayload,
   ISendMessageResponse,
 } from './interfaces/whatsapp-api.interface';
-import { AiService } from '@modules/ai/ai.service';
 
+const GRAPH_API_URL = 'https://graph.facebook.com/v19.0';
+
+/**
+ * Sent while the bot has no assistant behind it (until phase 5 of
+ * docs/design-ai-assistant.md), and only when WHATSAPP_REPLIES_ENABLED=true.
+ */
+export const REPLIES_NOT_READY_MESSAGE =
+  'Recibí tu mensaje, pero el asistente por WhatsApp todavía no está activo. Por ahora registra y consulta desde la web.';
+
+/**
+ * WhatsApp channel. The webhook, its HMAC signature and the sender filter stay
+ * on; the bot only answers when WHATSAPP_REPLIES_ENABLED=true. Logs never carry
+ * message content or phone numbers: only message ids and types (design H.4).
+ */
 @Injectable()
 export class WhatsappService {
   private readonly logger = new Logger(WhatsappService.name);
 
-  constructor(
-    private readonly config: ConfigService<AppConfig, true>,
-    private readonly aiService: AiService,
-  ) {}
+  constructor(private readonly config: ConfigService<AppConfig, true>) {}
 
   async processIncomingPayload(payload: IWebhookPayload): Promise<void> {
     const message = payload.entry[0]?.changes[0]?.value.messages?.[0];
     if (!message || message.type !== 'text' || !message.text?.body) return;
 
-    const myNumber = this.config.get('whatsapp', { infer: true }).myPhoneNumber;
-    if (message.from !== myNumber) {
-      this.logger.warn(
-        `Received message from unexpected number: ${message.from}`,
+    const { myPhoneNumber, repliesEnabled } = this.config.get('whatsapp', {
+      infer: true,
+    });
+    if (message.from !== myPhoneNumber) {
+      this.logger.warn(`Ignored message ${message.id} from an unknown sender`);
+      return;
+    }
+
+    this.logger.log(`Received text message ${message.id}`);
+    if (!repliesEnabled) {
+      this.logger.log(
+        `Reply to ${message.id} skipped: WHATSAPP_REPLIES_ENABLED is off`,
       );
       return;
     }
 
-    this.logger.log(
-      `Incoming message from ${message.from}: ${message.text.body}`,
-    );
-    await this.handleTextMessage(message.from, message.text.body);
-  }
-
-  async handleTextMessage(from: string, text: string): Promise<void> {
-    this.logger.log(`Handling text message from ${from}: ${text}`);
-
-    const result = await this.aiService.classifyMessage(text);
-    this.logger.log(`Classified message: ${JSON.stringify(result)}`);
-
-    if (result.requiresFollowUp && result.followUpQuestion) {
-      await this.sendMessage(from, result.followUpQuestion);
-    } else {
-      await this.sendMessage(from, result.confirmation);
-    }
+    await this.sendMessage(message.from, REPLIES_NOT_READY_MESSAGE);
   }
 
   async sendMessage(to: string, body: string): Promise<void> {
     const { phoneNumberId, accessToken } = this.config.get('whatsapp', {
       infer: true,
     });
-    const url = `https://graph.facebook.com/v19.0/${phoneNumberId}/messages`;
 
     const payload: ISendMessagePayload = {
       messaging_product: 'whatsapp',
@@ -61,7 +62,7 @@ export class WhatsappService {
       text: { body },
     };
 
-    const response = await fetch(url, {
+    const response = await fetch(`${GRAPH_API_URL}/${phoneNumberId}/messages`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -71,10 +72,8 @@ export class WhatsappService {
     });
 
     if (!response.ok) {
-      const errorBody = await response.text();
-      this.logger.error(
-        `Failed to send message: ${response.status} ${errorBody}`,
-      );
+      // The error body can echo the request (recipient, text): log the status only.
+      this.logger.error(`Failed to send message: HTTP ${response.status}`);
       return;
     }
 
@@ -82,17 +81,13 @@ export class WhatsappService {
     this.logger.log(`Message sent, id: ${result.messages[0]?.id}`);
   }
 
-  async sendTypingIndicator(to: string, messageId: string): Promise<void> {
+  /** Marks an incoming message as read (blue ticks). */
+  async markAsRead(messageId: string): Promise<void> {
     const { phoneNumberId, accessToken } = this.config.get('whatsapp', {
       infer: true,
     });
-    const url = `https://graph.facebook.com/v19.0/${phoneNumberId}/messages`;
 
-    this.logger.log(
-      `Sending typing indicator to ${to} for message ${messageId}`,
-    );
-
-    const response = await fetch(url, {
+    const response = await fetch(`${GRAPH_API_URL}/${phoneNumberId}/messages`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -106,9 +101,8 @@ export class WhatsappService {
     });
 
     if (!response.ok) {
-      const errorBody = await response.text();
       this.logger.error(
-        `Failed to send typing indicator: ${response.status} ${errorBody}`,
+        `Failed to mark ${messageId} as read: HTTP ${response.status}`,
       );
     }
   }

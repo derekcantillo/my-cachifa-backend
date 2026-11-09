@@ -4,12 +4,8 @@ export interface WhatsAppConfig {
   verifyToken: string;
   webhookSecret: string;
   myPhoneNumber: string;
-}
-
-export interface AiConfig {
-  provider: string;
-  geminiApiKey: string;
-  anthropicApiKey: string;
+  /** The bot only answers when this is on (off by default until phase 5). */
+  repliesEnabled: boolean;
 }
 
 export interface AppConfig {
@@ -18,7 +14,6 @@ export interface AppConfig {
   apiKey: string;
   databaseUrl: string;
   whatsapp: WhatsAppConfig;
-  ai: AiConfig;
 }
 
 export default (): AppConfig => ({
@@ -32,10 +27,7 @@ export default (): AppConfig => ({
     verifyToken: process.env['WA_VERIFY_TOKEN'] ?? '',
     webhookSecret: process.env['WA_WEBHOOK_SECRET'] ?? '',
     myPhoneNumber: process.env['MY_WA_NUMBER'] ?? '',
-  },
-  ai: {
-    provider: process.env['AI_PROVIDER'] ?? 'gemini',
-    geminiApiKey: process.env['GEMINI_API_KEY'] ?? '',
-    anthropicApiKey: process.env['ANTHROPIC_API_KEY'] ?? '',
+    repliesEnabled:
+      (process.env['WHATSAPP_REPLIES_ENABLED'] ?? '').toLowerCase() === 'true',
   },
 });

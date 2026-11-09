@@ -10,7 +10,6 @@ import { PrismaModule } from '@modules/prisma/prisma.module';
 import { AccountsModule } from '@modules/accounts/accounts.module';
 import { AdminModule } from '@modules/admin/admin.module';
 import { AlertsModule } from '@modules/alerts/alerts.module';
-import { AiModule } from '@modules/ai/ai.module';
 import { BudgetRulesModule } from '@modules/budget-rules/budget-rules.module';
 import { BudgetsModule } from '@modules/budgets/budgets.module';
 import { ExpensesModule } from '@modules/expenses/expenses.module';
@@ -44,10 +43,7 @@ import { WhatsAppModule } from '@modules/whatsapp/whatsapp.module';
         WA_VERIFY_TOKEN: Joi.string().required(),
         WA_WEBHOOK_SECRET: Joi.string().required(),
         MY_WA_NUMBER: Joi.string().required(),
-        AI_PROVIDER: Joi.string()
-          .valid('gemini', 'anthropic')
-          .default('gemini'),
-        GEMINI_API_KEY: Joi.string().optional().allow(''),
+        WHATSAPP_REPLIES_ENABLED: Joi.boolean().default(false),
         ANTHROPIC_API_KEY: Joi.string().optional().allow(''),
       }),
       validationOptions: {
@@ -66,7 +62,6 @@ import { WhatsAppModule } from '@modules/whatsapp/whatsapp.module';
     AccountsModule,
     AdminModule,
     AlertsModule,
-    AiModule,
     BudgetRulesModule,
     BudgetsModule,
     ExpensesModule,

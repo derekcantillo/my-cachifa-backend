@@ -4,7 +4,7 @@ API REST de **Cachifa**, un sistema de finanzas personales de un solo usuario (m
 
 ## Stack
 
-NestJS 11 sobre Fastify · TypeScript strict · Prisma 6 + PostgreSQL 16 · class-validator · Joi (validación del `.env`) · `@nestjs/schedule` (cron de gastos fijos) · `@nestjs/throttler` (60 req/min) · Gemini o Anthropic para clasificar mensajes de WhatsApp (canal en pausa).
+NestJS 11 sobre Fastify · TypeScript strict · Prisma 6 + PostgreSQL 16 · class-validator · Joi (validación del `.env`) · `@nestjs/schedule` (cron de gastos fijos) · `@nestjs/throttler` (60 req/min) · API de Anthropic para el asistente de IA (`docs/design-ai-assistant.md`).
 
 ## Requisitos
 
@@ -42,7 +42,7 @@ pnpm start:dev                # http://localhost:3000/api/v1
 
 ## Módulos (`src/modules`)
 
-accounts · admin · ai · alerts · budget-rules · budgets · **expenses** (CRUD de transacciones) · financial-periods · goals · health · loans · net-worth · period-ledger · prisma · recurring-expenses · reports · settings · whatsapp. Lo compartido (guard de API key, filtros, pipes, utilidades de período y moneda) está en `src/common`.
+accounts · admin · alerts · budget-rules · budgets · **expenses** (CRUD de transacciones) · financial-periods · goals · health · loans · net-worth · period-ledger · prisma · recurring-expenses · reports · settings · whatsapp. Lo compartido (guard de API key, filtros, pipes, utilidades de período y moneda) está en `src/common`.
 
 ## Endpoints principales
 
