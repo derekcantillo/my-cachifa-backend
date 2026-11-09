@@ -32,9 +32,9 @@ NestJS 11 + Fastify, TS strict, Prisma 6, PostgreSQL 16, Joi (env en `app.module
 - `monthYear` y `budgetPeriod` están **deprecados**: no usarlos. Categorías: FOOD, TRANSPORT, ENTERTAINMENT, SERVICES, DEBT, HOUSING, VEHICLE, HEALTH, SAVING, SALARY, CONTINGENCY, LOAN, OTHER, EDUCATION, TAXES, PERSONAL.
 
 ## Convenciones
-Archivos, código y comentarios en inglés; explicaciones a Derek en español. Commits pequeños (`feat:`/`fix:`/`chore:`), un cambio lógico; sin `push` salvo que Derek lo pida. Decisiones cerradas no se reabren. Móvil solo si Derek lo pide.
+Archivos, código y comentarios en inglés; explicaciones a Derek en español. Commits pequeños (`feat:`/`fix:`/`chore:`), un cambio lógico; sin `push` salvo que Derek lo pida. Decisiones cerradas no se reabren. 
 
 ## Estado (2026-11-08)
-- Pasos 1–5 de `docs/design-liabilities.md` en `main`; migraciones hasta `20261104223833_add_installment_plans` aplicadas en producción (visto 2026-11-08); código del paso 5 por confirmar desplegado.
+- Pasos 1–5 de `docs/design-liabilities.md` en `main`; migraciones hasta `20261104223833_add_installment_plans` aplicadas en producción; código del paso 5 por confirmar desplegado.
 - **Asistente fase 1** en `main`, sin desplegar; migración `20261109035942_add_assistant_audit_and_conversations` pendiente (`docs/runbook-assistant.md`).
 - Pendiente: backup remoto (rclone), carga atrasada (`docs/runbook-credit-cards.md`), `prisma/verify-loan-repayment-links.sql`, retirar `monthYear`/`budgetPeriod`, tests de ledger/períodos/budgets. Fase 2: modelo `Debt`.
