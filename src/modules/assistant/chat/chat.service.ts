@@ -26,6 +26,7 @@ import {
 } from '../llm/llm-client';
 import { costMicroUsd } from '../llm/pricing';
 import type { Pseudonymizer, PseudonymMap } from '../privacy/pseudonymizer';
+import { MemoryService } from '../memory/memory.service';
 import { PrivacyService } from '../privacy/privacy.service';
 import {
   PROPOSE_TOOLS,
@@ -196,6 +197,7 @@ export class ChatService {
     private readonly audit: AuditService,
     private readonly budget: BudgetGuardService,
     private readonly config: ConfigService<AppConfig, true>,
+    private readonly memory: MemoryService,
   ) {}
 
   async createConversation(now = new Date()): Promise<IConversationResponse> {
@@ -256,9 +258,14 @@ export class ChatService {
     const messages = [
       ...(conversation.messages as unknown as Anthropic.MessageParam[]),
     ];
+    // What CashifAI remembers goes once, at the start of the conversation
+    // (pseudonymized like everything else), so the cached prefix grows only once.
+    const memoryBlock =
+      messages.length === 0 ? await this.memoryBlock(pseudonymizer) : null;
     messages.push({
       role: 'user',
       content: [
+        ...(memoryBlock ? [{ type: 'text' as const, text: memoryBlock }] : []),
         {
           type: 'text',
           text: pseudonymizer.text(this.contextBlock(context, now)),
@@ -430,6 +437,16 @@ export class ChatService {
       });
     }
     return count;
+  }
+
+  /** ACTIVE memory entries as a `<memory>` block, or `null` if there are none. */
+  private async memoryBlock(pseudonymizer: Pseudonymizer): Promise<string | null> {
+    const entries = await this.memory.active();
+    if (entries.length === 0) return null;
+    const lines = entries.map(
+      (entry) => `- [${entry.kind}] ${pseudonymizer.text(entry.text)}`,
+    );
+    return `<memory>\nWhat Derek approved for you to remember (use it to classify and to advise; it may be outdated: ask if it matters):\n${lines.join('\n')}\n</memory>`;
   }
 
   private contextBlock(context: ChatContext, now: Date): string {

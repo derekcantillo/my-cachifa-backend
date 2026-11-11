@@ -26,6 +26,7 @@ import {
   Pseudonymizer,
   type PseudonymizerRules,
 } from '../privacy/pseudonymizer';
+import type { MemoryService } from '../memory/memory.service';
 import type { PrivacyService } from '../privacy/privacy.service';
 import { ProposeToolsService } from '../tools/propose-tools.service';
 import {
@@ -148,6 +149,7 @@ function setup(
       }),
     ),
   };
+  const memory = { active: jest.fn().mockResolvedValue([]) };
   const audit: AuditEntry[] = [];
   const auditService = {
     record: jest.fn((entry: AuditEntry) => {
@@ -179,6 +181,7 @@ function setup(
     auditService as unknown as AuditService,
     budget as unknown as BudgetGuardService,
     config as unknown as ConfigService<AppConfig, true>,
+    memory as unknown as MemoryService,
   );
   const requests = () =>
     llm instanceof FakeLlmClient ? llm.requests : ([] as LlmRequest[]);
