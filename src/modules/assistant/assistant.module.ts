@@ -38,6 +38,10 @@ import {
   INSTALLMENT_TOOLS,
   InstallmentProposalsService,
 } from './proposals/handlers/installments.handler';
+import {
+  LOAN_TOOLS,
+  LoanProposalsService,
+} from './proposals/handlers/loans.handler';
 import { PreviewService } from './proposals/handlers/preview.service';
 import {
   RECURRING_TOOLS,
@@ -55,6 +59,7 @@ const FAMILIES = [
   { handler: AnchorProposalsService, tools: ANCHOR_TOOLS },
   { handler: RecurringProposalsService, tools: RECURRING_TOOLS },
   { handler: InstallmentProposalsService, tools: INSTALLMENT_TOOLS },
+  { handler: LoanProposalsService, tools: LOAN_TOOLS },
 ];
 const HANDLERS = [MovementProposalsService, ...FAMILIES.map((f) => f.handler)];
 import { ProposalsService } from './proposals/proposals.service';
