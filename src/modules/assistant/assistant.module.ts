@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '@config/configuration';
 import { AccountsModule } from '@modules/accounts/accounts.module';
+import { BudgetRulesModule } from '@modules/budget-rules/budget-rules.module';
 import { BudgetsModule } from '@modules/budgets/budgets.module';
 import { ExpensesModule } from '@modules/expenses/expenses.module';
 import { FinancialPeriodsModule } from '@modules/financial-periods/financial-periods.module';
@@ -39,6 +40,10 @@ import {
   InstallmentProposalsService,
 } from './proposals/handlers/installments.handler';
 import {
+  BUDGET_RULE_TOOLS,
+  BudgetRuleProposalsService,
+} from './proposals/handlers/budget-rules.handler';
+import {
   GOAL_TOOLS,
   GoalProposalsService,
 } from './proposals/handlers/goals.handler';
@@ -65,6 +70,7 @@ const FAMILIES = [
   { handler: InstallmentProposalsService, tools: INSTALLMENT_TOOLS },
   { handler: LoanProposalsService, tools: LOAN_TOOLS },
   { handler: GoalProposalsService, tools: GOAL_TOOLS },
+  { handler: BudgetRuleProposalsService, tools: BUDGET_RULE_TOOLS },
 ];
 const HANDLERS = [MovementProposalsService, ...FAMILIES.map((f) => f.handler)];
 import { ProposalsService } from './proposals/proposals.service';
@@ -80,6 +86,7 @@ import { UsageService } from './usage.service';
 @Module({
   imports: [
     AccountsModule,
+    BudgetRulesModule,
     BudgetsModule,
     ExpensesModule,
     FinancialPeriodsModule,
