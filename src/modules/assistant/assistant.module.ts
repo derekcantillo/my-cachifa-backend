@@ -36,20 +36,27 @@ import {
 } from './proposals/handlers/anchor.handler';
 import { PreviewService } from './proposals/handlers/preview.service';
 import {
+  RECURRING_TOOLS,
+  RecurringProposalsService,
+} from './proposals/handlers/recurring.handler';
+import {
   PRODUCT_TOOLS,
   ProductProposalsService,
 } from './proposals/handlers/products.handler';
 
 /** Each family of proposals (B.2): its handler applies and undoes it. */
-const HANDLERS = [
-  MovementProposalsService,
-  ProductProposalsService,
-  AnchorProposalsService,
+/** Families with their own propose_* tools. Movements are prepared inline. */
+const FAMILIES = [
+  { handler: ProductProposalsService, tools: PRODUCT_TOOLS },
+  { handler: AnchorProposalsService, tools: ANCHOR_TOOLS },
+  { handler: RecurringProposalsService, tools: RECURRING_TOOLS },
 ];
+const HANDLERS = [MovementProposalsService, ...FAMILIES.map((f) => f.handler)];
 import { ProposalsService } from './proposals/proposals.service';
 import {
   PROPOSE_TOOL_FAMILIES,
   ProposeToolsService,
+  type ToolFamily,
   type ToolFamilyRegistration,
 } from './tools/propose-tools.service';
 import { ReadToolsService } from './tools/read-tools.service';
@@ -99,14 +106,12 @@ import { UsageService } from './usage.service';
     ProposalHandlersService,
     {
       provide: PROPOSE_TOOL_FAMILIES,
-      inject: [ProductProposalsService, AnchorProposalsService],
-      useFactory: (
-        products: ProductProposalsService,
-        anchors: AnchorProposalsService,
-      ): ToolFamilyRegistration[] => [
-        { tools: PRODUCT_TOOLS, family: products },
-        { tools: ANCHOR_TOOLS, family: anchors },
-      ],
+      inject: FAMILIES.map((f) => f.handler),
+      useFactory: (...families: ToolFamily[]): ToolFamilyRegistration[] =>
+        families.map((family, i) => ({
+          tools: FAMILIES[i]?.tools ?? [],
+          family,
+        })),
     },
     PreviewService,
     PrivacyService,
