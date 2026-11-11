@@ -144,6 +144,7 @@ model User {
   assistantConversations  AssistantConversation[]
   assistantAuditLogs      AssistantAuditLog[]
   assistantBatches        AssistantBatch[]
+  assistantMemories       AssistantMemory[]
 
   @@map("users")
 }
@@ -753,4 +754,40 @@ model AssistantProposal {
   @@unique([batchId, seq])
   @@index([targetId])
   @@map("assistant_proposals")
+}
+
+// ─── Asistente: memoria de CashifAI ────────────────────────────
+
+enum AssistantMemoryKind {
+  PROFILE
+  FACT
+  PREFERENCE
+}
+
+enum AssistantMemoryStatus {
+  PROPOSED
+  ACTIVE
+  ARCHIVED
+}
+
+/**
+ * Lo que el asistente sabe de Derek entre conversaciones: perfil, hechos y
+ * preferencias. Lo `ACTIVE` va al modelo en cada conversación (seudonimizado).
+ * El asistente solo propone (`propose_memory`, por el lote de propuestas);
+ * Derek aprueba, edita o borra.
+ */
+model AssistantMemory {
+  id        String                @id @default(cuid())
+  userId    String                @map("user_id")
+  kind      AssistantMemoryKind
+  text      String
+  status    AssistantMemoryStatus @default(ACTIVE)
+  /// DEREK (creada a mano) | ASSISTANT (propuesta aprobada)
+  origin    String
+  createdAt DateTime              @default(now()) @map("created_at")
+  updatedAt DateTime              @updatedAt @map("updated_at")
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("assistant_memory")
 }
