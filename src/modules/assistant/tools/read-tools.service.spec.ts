@@ -74,7 +74,7 @@ describe('READ_TOOLS', () => {
       expect([...(tool.input_schema.required ?? [])].sort()).toEqual(
         Object.keys(tool.input_schema.properties ?? {}).sort(),
       );
-      expect(tool.name).toMatch(/^(get|list|search)_/);
+      expect(tool.name).toMatch(/^(get|list|search|read)_/);
     }
   });
 });
