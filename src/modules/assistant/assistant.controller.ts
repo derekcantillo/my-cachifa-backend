@@ -12,6 +12,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+
+/** Endpoints that may call the model: 10 requests per minute (B.4). */
+const CHAT_LIMIT = { default: { ttl: 60_000, limit: 10 } };
+/** Reviewing a batch is clicks, not model calls: same as the rest of the API. */
+const REVIEW_LIMIT = { default: { ttl: 60_000, limit: 60 } };
 import { ApiKeyGuard } from '@common/guards/api-key.guard';
 import { PeriodQueryDto } from '@modules/financial-periods/dto/period-query.dto';
 import {
@@ -44,7 +49,7 @@ import { UsageService, type IUsageResponse } from './usage.service';
  * limit of 10 requests per minute (B.4).
  */
 @UseGuards(ApiKeyGuard)
-@Throttle({ default: { ttl: 60_000, limit: 10 } })
+@Throttle(CHAT_LIMIT)
 @Controller('assistant')
 export class AssistantController {
   constructor(
@@ -90,17 +95,20 @@ export class AssistantController {
 
   // ─── Batches of proposals (phase 2a). Nothing is ever applied by itself. ───
 
+  @Throttle(REVIEW_LIMIT)
   @Get('batches')
   listBatches(@Query() query: ListBatchesQueryDto): Promise<IBatchSummary[]> {
     return this.proposals.list(query.limit);
   }
 
+  @Throttle(REVIEW_LIMIT)
   @Get('batches/:id')
   getBatch(@Param('id') id: string): Promise<IBatchDetail> {
     return this.proposals.get(id);
   }
 
   /** Derek approves or rejects one proposal. */
+  @Throttle(REVIEW_LIMIT)
   @Patch('proposals/:id')
   decide(
     @Param('id') id: string,
@@ -109,7 +117,18 @@ export class AssistantController {
     return this.proposals.decide(id, dto.status);
   }
 
+  /** Approves every pending proposal of the batch (not the stale ones). */
+  @Throttle(REVIEW_LIMIT)
+  @Post('batches/:id/approve-all')
+  @HttpCode(HttpStatus.OK)
+  approveAll(
+    @Param('id') id: string,
+  ): Promise<{ approved: number; skipped: number; batch: IBatchSummary }> {
+    return this.proposals.approveAll(id);
+  }
+
   /** Applies the approved proposals. Needs today's backup. */
+  @Throttle(REVIEW_LIMIT)
   @Post('batches/:id/apply')
   @HttpCode(HttpStatus.OK)
   apply(
@@ -123,6 +142,7 @@ export class AssistantController {
   }
 
   /** Undoes the batch, newest first. Needs no backup. */
+  @Throttle(REVIEW_LIMIT)
   @Post('batches/:id/rollback')
   @HttpCode(HttpStatus.OK)
   rollback(@Param('id') id: string): Promise<IBatchDetail> {

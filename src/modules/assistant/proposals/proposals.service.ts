@@ -283,6 +283,60 @@ export class ProposalsService {
     };
   }
 
+  /**
+   * Approves every PENDING proposal of a batch under review. Proposals that
+   * went back to pending because their target changed (`error.stale`) are left
+   * for Derek to look at one by one.
+   */
+  async approveAll(
+    batchId: string,
+    now = new Date(),
+  ): Promise<{ approved: number; skipped: number; batch: IBatchSummary }> {
+    const userId = await this.currentUser.getUserId();
+    const batch = await this.findOwned(batchId, userId);
+    if (!['DRAFT', 'IN_REVIEW'].includes(batch.status)) {
+      throw new ConflictException(
+        `The batch is ${batch.status}: it can no longer be reviewed`,
+      );
+    }
+    if (batch.expiresAt <= now) {
+      await this.prisma.assistantBatch.update({
+        where: { id: batch.id },
+        data: { status: 'EXPIRED' },
+      });
+      throw new ConflictException('The batch expired: ask the assistant again');
+    }
+    const pending = batch.proposals.filter((p) => p.status === 'PENDING');
+    const isStale = (p: AssistantProposal) =>
+      !!p.error &&
+      typeof p.error === 'object' &&
+      (p.error as Record<string, unknown>)['stale'] === true;
+    const toApprove = pending.filter((p) => !isStale(p));
+    await this.prisma.$transaction([
+      this.prisma.assistantProposal.updateMany({
+        where: { id: { in: toApprove.map((p) => p.id) } },
+        data: { status: 'APPROVED' },
+      }),
+      this.prisma.assistantBatch.update({
+        where: { id: batch.id },
+        data: { status: 'IN_REVIEW' },
+      }),
+    ]);
+    await this.audit.record({
+      userId,
+      actor: 'DEREK',
+      action: 'PROPOSAL_APPROVED',
+      conversationId: batch.conversationId,
+      dataScope: { approved: toApprove.length, all: true },
+    });
+    const fresh = await this.findOwned(batch.id, userId);
+    return {
+      approved: toApprove.length,
+      skipped: pending.length - toApprove.length,
+      batch: toBatchSummary(fresh),
+    };
+  }
+
   async findOwned(id: string, userId: string): Promise<BatchWithProposals> {
     const batch = await this.prisma.assistantBatch.findFirst({
       where: { id, userId },

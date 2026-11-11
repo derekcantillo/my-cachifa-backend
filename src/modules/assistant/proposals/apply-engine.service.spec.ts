@@ -593,6 +593,44 @@ describe('ApplyEngineService.rollback', () => {
   });
 });
 
+describe('ProposalsService.approveAll', () => {
+  it('aprueba lo pendiente, salta lo que quedó obsoleto y no aplica nada', async () => {
+    const w = world(
+      [
+        { seq: 1, status: 'PENDING', script: ok(-1) },
+        { seq: 2, status: 'PENDING', script: ok(-1) },
+        { seq: 3, status: 'REJECTED', script: ok(-1) },
+      ],
+      { batchStatus: 'DRAFT' },
+    );
+    w.store.rows[1].error = { stale: true };
+
+    const result = await w.proposals.approveAll('batch_1', NOW);
+
+    expect(result).toMatchObject({
+      approved: 1,
+      skipped: 1,
+      batch: { status: 'IN_REVIEW' },
+    });
+    expect([w.status(1), w.status(2), w.status(3)]).toEqual([
+      'APPROVED',
+      'PENDING',
+      'REJECTED',
+    ]);
+    expect(w.movements.apply).not.toHaveBeenCalled();
+  });
+
+  it('no aprueba en un lote ya aplicado', async () => {
+    const w = world([{ seq: 1, status: 'APPLIED', script: ok(-1) }], {
+      batchStatus: 'APPLIED',
+    });
+
+    await expect(w.proposals.approveAll('batch_1', NOW)).rejects.toThrow(
+      ConflictException,
+    );
+  });
+});
+
 describe('ProposalsService.decide', () => {
   it('aprobar o rechazar mueve el lote a revisión; nada se aplica', async () => {
     const w = world([{ seq: 1, status: 'PENDING', script: ok(-1) }], {
