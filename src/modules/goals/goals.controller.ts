@@ -58,4 +58,13 @@ export class GoalsController {
   ): Promise<IGoalResponse> {
     return this.goalsService.addContribution(id, dto);
   }
+
+  /** Undoes a contribution (the goal and the period get the money back). */
+  @Delete(':id/contributions/:contributionId')
+  removeContribution(
+    @Param('id') id: string,
+    @Param('contributionId') contributionId: string,
+  ): Promise<IGoalResponse> {
+    return this.goalsService.removeContribution(id, contributionId);
+  }
 }

@@ -149,6 +149,52 @@ export class GoalsService {
     return toGoalResponse(updated);
   }
 
+  /**
+   * Deletes one contribution: the goal gives the money back (`currentAmount`
+   * goes down) and the period of the contribution recovers it as available.
+   * A goal that this contribution had completed goes back to ACTIVE if it is
+   * now below its target. 404 if the contribution is not of this goal.
+   */
+  async removeContribution(
+    id: string,
+    contributionId: string,
+  ): Promise<IGoalResponse> {
+    const userId = await this.currentUser.getUserId();
+    const goal = await this.findOwned(id, userId);
+    const contribution = goal.contributions.find(
+      (item) => item.id === contributionId,
+    );
+    if (!contribution) {
+      throw new NotFoundException(
+        `Contribution ${contributionId} not found in goal ${id}`,
+      );
+    }
+    const nextCurrentAmount = goal.currentAmount.minus(contribution.amount);
+    const reopen =
+      goal.status === GoalStatus.COMPLETED &&
+      nextCurrentAmount.lessThan(goal.targetAmount);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.goalContribution.delete({ where: { id: contributionId } });
+      const goalAfter = await tx.goal.update({
+        where: { id },
+        data: {
+          currentAmount: { decrement: contribution.amount },
+          ...(reopen ? { status: GoalStatus.ACTIVE } : {}),
+        },
+        include: CONTRIBUTIONS_DESC,
+      });
+      await this.budgetRecalculation.recalculateFrom(
+        tx,
+        userId,
+        contribution.contributedAt,
+      );
+      return goalAfter;
+    }, CASCADE_TRANSACTION_OPTIONS);
+
+    return toGoalResponse(updated);
+  }
+
   private async findOwned(
     id: string,
     userId: string,
