@@ -11,6 +11,7 @@ import {
 import { ANCHOR_TOOLS } from '../proposals/handlers/anchor.handler';
 import type { PreparedProposal } from '../proposals/handlers/handler.types';
 import { PRODUCT_TOOLS } from '../proposals/handlers/products.handler';
+import { INSTALLMENT_TOOLS } from '../proposals/handlers/installments.handler';
 import { RECURRING_TOOLS } from '../proposals/handlers/recurring.handler';
 import { ProposalsService } from '../proposals/proposals.service';
 import { ToolInputError, type ToolOutput } from './read-tools.service';
@@ -165,6 +166,7 @@ export const PROPOSE_TOOLS: Anthropic.Tool[] = [
   ...PRODUCT_TOOLS,
   ...ANCHOR_TOOLS,
   ...RECURRING_TOOLS,
+  ...INSTALLMENT_TOOLS,
 ].sort((a, b) => a.name.localeCompare(b.name));
 
 /** A family of proposals that prepares its own tools. */
