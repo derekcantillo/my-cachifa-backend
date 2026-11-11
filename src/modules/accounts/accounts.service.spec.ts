@@ -370,3 +370,63 @@ describe('AccountsService.balanceAt', () => {
     );
   });
 });
+
+describe('AccountsService.removeUnused', () => {
+  function removeSetup(counts: {
+    movements?: number;
+    plans?: number;
+    loans?: number;
+  }) {
+    const remove = jest.fn().mockResolvedValue(undefined);
+    const prisma = {
+      account: {
+        findFirst: jest.fn(({ where }: { where: { id: string } }) =>
+          Promise.resolve(where.id === 'new' ? { id: 'new' } : null),
+        ),
+        delete: remove,
+      },
+      transaction: {
+        count: jest.fn().mockResolvedValue(counts.movements ?? 0),
+      },
+      installmentPlan: {
+        count: jest.fn().mockResolvedValue(counts.plans ?? 0),
+      },
+      loan: { count: jest.fn().mockResolvedValue(counts.loans ?? 0) },
+    };
+    const service = new AccountsService(
+      prisma as unknown as PrismaService,
+      {
+        getUserId: jest.fn().mockResolvedValue(USER_ID),
+      } as unknown as CurrentUserService,
+    );
+    return { service, remove };
+  }
+
+  it('borra una cuenta que nada usa', async () => {
+    const { service, remove } = removeSetup({});
+
+    await service.removeUnused('new');
+
+    expect(remove).toHaveBeenCalledWith({ where: { id: 'new' } });
+  });
+
+  it.each([{ movements: 1 }, { plans: 1 }, { loans: 1 }])(
+    'nunca borra una cuenta con uso: %o',
+    async (counts) => {
+      const { service, remove } = removeSetup(counts);
+
+      await expect(service.removeUnused('new')).rejects.toThrow(
+        /cannot be deleted/,
+      );
+      expect(remove).not.toHaveBeenCalled();
+    },
+  );
+
+  it('404 si no es del usuario', async () => {
+    const { service } = removeSetup({});
+
+    await expect(service.removeUnused('other')).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+});

@@ -6,6 +6,7 @@ import { BudgetsModule } from '@modules/budgets/budgets.module';
 import { ExpensesModule } from '@modules/expenses/expenses.module';
 import { FinancialPeriodsModule } from '@modules/financial-periods/financial-periods.module';
 import { GoalsModule } from '@modules/goals/goals.module';
+import { InstitutionsModule } from '@modules/institutions/institutions.module';
 import { InstallmentPlansModule } from '@modules/installment-plans/installment-plans.module';
 import { LoansModule } from '@modules/loans/loans.module';
 import { NetWorthModule } from '@modules/net-worth/net-worth.module';
@@ -29,9 +30,11 @@ import {
   ProposalHandlersService,
 } from './proposals/handlers/proposal-handlers.service';
 import { MovementProposalsService } from './proposals/movement-proposals.service';
+import { PreviewService } from './proposals/handlers/preview.service';
+import { ProductProposalsService } from './proposals/handlers/products.handler';
 
 /** Each family of proposals (B.2): its handler applies and undoes it. */
-const HANDLERS = [MovementProposalsService];
+const HANDLERS = [MovementProposalsService, ProductProposalsService];
 import { ProposalsService } from './proposals/proposals.service';
 import { ProposeToolsService } from './tools/propose-tools.service';
 import { ReadToolsService } from './tools/read-tools.service';
@@ -44,6 +47,7 @@ import { UsageService } from './usage.service';
     ExpensesModule,
     FinancialPeriodsModule,
     GoalsModule,
+    InstitutionsModule,
     InstallmentPlansModule,
     LoansModule,
     NetWorthModule,
@@ -78,6 +82,7 @@ import { UsageService } from './usage.service';
       useFactory: (...handlers: ProposalHandler[]) => handlers,
     },
     ProposalHandlersService,
+    PreviewService,
     PrivacyService,
     ProposalsService,
     ProposeToolsService,

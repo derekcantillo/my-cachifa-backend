@@ -7,6 +7,6 @@ import { BalanceAdjustmentsService } from './balance-adjustments.service';
   imports: [],
   controllers: [AccountsController],
   providers: [AccountsService, BalanceAdjustmentsService],
-  exports: [AccountsService],
+  exports: [AccountsService, BalanceAdjustmentsService],
 })
 export class AccountsModule {}

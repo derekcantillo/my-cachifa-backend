@@ -5,5 +5,6 @@ import { InstitutionsService } from './institutions.service';
 @Module({
   controllers: [InstitutionsController],
   providers: [InstitutionsService],
+  exports: [InstitutionsService],
 })
 export class InstitutionsModule {}

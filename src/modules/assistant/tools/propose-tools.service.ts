@@ -7,8 +7,12 @@ import {
   MovementProposalsService,
   ProposalRejectedError,
   type MovementChanges,
-  type PreparedProposal,
 } from '../proposals/movement-proposals.service';
+import type { PreparedProposal } from '../proposals/handlers/handler.types';
+import {
+  ProductProposalsService,
+  PRODUCT_TOOLS,
+} from '../proposals/handlers/products.handler';
 import { ProposalsService } from '../proposals/proposals.service';
 import { ToolInputError, type ToolOutput } from './read-tools.service';
 
@@ -29,7 +33,8 @@ const REASON = {
  * Nothing here writes to the financial tables; Derek approves each proposal
  * in the app and a separate endpoint applies them. Strict schemas, sorted.
  */
-export const PROPOSE_TOOLS: Anthropic.Tool[] = (
+/** Movement proposals (phase 2a). */
+export const MOVEMENT_TOOLS: Anthropic.Tool[] = (
   [
     {
       name: 'propose_create_transaction',
@@ -155,6 +160,17 @@ export const PROPOSE_TOOLS: Anthropic.Tool[] = (
   .map((tool) => ({ ...tool, strict: true }))
   .sort((a, b) => a.name.localeCompare(b.name));
 
+/** Every proposal tool, sorted by name so the cached prefix never changes. */
+export const PROPOSE_TOOLS: Anthropic.Tool[] = [
+  ...MOVEMENT_TOOLS,
+  ...PRODUCT_TOOLS,
+].sort((a, b) => a.name.localeCompare(b.name));
+
+/** A family of proposals that prepares its own tools. */
+interface ToolFamily {
+  prepareFromTool(name: string, input: Input): Promise<PreparedProposal>;
+}
+
 type Input = Record<string, unknown>;
 
 function str(input: Input, key: string, required = true): string | null {
@@ -210,7 +226,15 @@ export class ProposeToolsService {
     private readonly currentUser: CurrentUserService,
     private readonly movements: MovementProposalsService,
     private readonly proposals: ProposalsService,
-  ) {}
+    products: ProductProposalsService,
+  ) {
+    for (const [tools, family] of [[PRODUCT_TOOLS, products]] as const) {
+      for (const tool of tools) this.families.set(tool.name, family);
+    }
+  }
+
+  /** Tool name → the family that prepares it (movements are handled inline). */
+  private readonly families = new Map<string, ToolFamily>();
 
   get definitions(): Anthropic.Tool[] {
     return PROPOSE_TOOLS;
@@ -274,6 +298,8 @@ export class ProposeToolsService {
   }
 
   private prepare(name: string, input: Input): Promise<PreparedProposal> {
+    const family = this.families.get(name);
+    if (family) return family.prepareFromTool(name, input);
     switch (name) {
       case 'propose_create_transaction':
         return this.movements.prepareCreate({

@@ -1,6 +1,6 @@
 /**
  * Scope of a batch (B.2): a proposal can only touch what its batch allows.
- * A chat batch allows the four movement kinds on any account and any date;
+ * A chat batch allows every kind on any account and any date;
  * an "Evaluar" batch (phase 3) narrows it to one account and a date range.
  */
 export interface BatchScope {
@@ -20,8 +20,11 @@ export const MOVEMENT_KINDS = [
 ] as const;
 export type MovementKind = (typeof MOVEMENT_KINDS)[number];
 
+/** In `allowedKinds`: every kind the assistant can propose. */
+export const ANY_KIND = '*';
+
 export const CHAT_SCOPE: BatchScope = {
-  allowedKinds: [...MOVEMENT_KINDS],
+  allowedKinds: [ANY_KIND],
   accountIds: null,
   from: null,
   to: null,
@@ -35,7 +38,10 @@ export function scopeViolation(
   /** `YYYY-MM-DD` (Bogotá) of the movement(s) it touches. */
   days: readonly string[],
 ): string | null {
-  if (!scope.allowedKinds.includes(kind)) {
+  if (
+    !scope.allowedKinds.includes(ANY_KIND) &&
+    !scope.allowedKinds.includes(kind)
+  ) {
     return `This batch does not allow ${kind} proposals`;
   }
   if (

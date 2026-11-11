@@ -7,6 +7,7 @@ import {
   type PreparedProposal,
 } from '../proposals/movement-proposals.service';
 import type { ProposalsService } from '../proposals/proposals.service';
+import type { ProductProposalsService } from '../proposals/handlers/products.handler';
 import { PROPOSE_TOOLS, ProposeToolsService } from './propose-tools.service';
 import { ToolInputError } from './read-tools.service';
 
@@ -42,6 +43,7 @@ function setup() {
     } as unknown as CurrentUserService,
     movements as unknown as MovementProposalsService,
     proposals as unknown as ProposalsService,
+    { prepareFromTool: jest.fn() } as unknown as ProductProposalsService,
   );
   return { service, movements, proposals };
 }
@@ -49,12 +51,15 @@ function setup() {
 describe('PROPOSE_TOOLS', () => {
   it('esquemas estrictos y ordenados, y ninguna herramienta aplica', () => {
     const names = PROPOSE_TOOLS.map((t) => t.name);
-    expect(names).toEqual([
-      'propose_create_transaction',
-      'propose_delete_transaction',
-      'propose_transfer',
-      'propose_update_transaction',
-    ]);
+    expect(names).toEqual([...names].sort());
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'propose_create_transaction',
+        'propose_delete_transaction',
+        'propose_transfer',
+        'propose_update_transaction',
+      ]),
+    );
     for (const tool of PROPOSE_TOOLS) {
       expect(tool.strict).toBe(true);
       expect(tool.input_schema.additionalProperties).toBe(false);

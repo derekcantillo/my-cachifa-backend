@@ -14,7 +14,7 @@ import {
 import { CurrentUserService } from '@common/services/current-user.service';
 import { PrismaService } from '@modules/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import type { PreparedProposal } from './movement-proposals.service';
+import type { PreparedProposal } from './handlers/handler.types';
 import { CHAT_SCOPE, scopeViolation, type BatchScope } from './lib/scope';
 
 /** Drafts that nobody reviews expire (B.5). */

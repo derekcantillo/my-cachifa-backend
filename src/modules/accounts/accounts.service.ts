@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -294,6 +295,31 @@ export class AccountsService {
       basis,
       anchorDate: anchor ? anchor.toISOString() : null,
     };
+  }
+
+  /**
+   * Deletes an account that nothing uses: no movement (as origin or as
+   * destination), no installment plan and no loan. There is no HTTP route for
+   * it: it only exists so the assistant can undo an account it created (B.5).
+   * An account with movements is never deleted (409). Its anchor history goes
+   * with it (cascade).
+   */
+  async removeUnused(id: string): Promise<void> {
+    const userId = await this.currentUser.getUserId();
+    await this.findOwned(id, userId);
+    const [movements, plans, loans] = await Promise.all([
+      this.prisma.transaction.count({
+        where: { OR: [{ accountId: id }, { toAccountId: id }] },
+      }),
+      this.prisma.installmentPlan.count({ where: { accountId: id } }),
+      this.prisma.loan.count({ where: { accountId: id } }),
+    ]);
+    if (movements + plans + loans > 0) {
+      throw new ConflictException(
+        'This account already has movements, installment plans or loans: it cannot be deleted',
+      );
+    }
+    await this.prisma.account.delete({ where: { id } });
   }
 
   private async findOwned(id: string, userId: string): Promise<Account> {
