@@ -30,13 +30,28 @@ import {
   ProposalHandlersService,
 } from './proposals/handlers/proposal-handlers.service';
 import { MovementProposalsService } from './proposals/movement-proposals.service';
+import {
+  ANCHOR_TOOLS,
+  AnchorProposalsService,
+} from './proposals/handlers/anchor.handler';
 import { PreviewService } from './proposals/handlers/preview.service';
-import { ProductProposalsService } from './proposals/handlers/products.handler';
+import {
+  PRODUCT_TOOLS,
+  ProductProposalsService,
+} from './proposals/handlers/products.handler';
 
 /** Each family of proposals (B.2): its handler applies and undoes it. */
-const HANDLERS = [MovementProposalsService, ProductProposalsService];
+const HANDLERS = [
+  MovementProposalsService,
+  ProductProposalsService,
+  AnchorProposalsService,
+];
 import { ProposalsService } from './proposals/proposals.service';
-import { ProposeToolsService } from './tools/propose-tools.service';
+import {
+  PROPOSE_TOOL_FAMILIES,
+  ProposeToolsService,
+  type ToolFamilyRegistration,
+} from './tools/propose-tools.service';
 import { ReadToolsService } from './tools/read-tools.service';
 import { UsageService } from './usage.service';
 
@@ -82,6 +97,17 @@ import { UsageService } from './usage.service';
       useFactory: (...handlers: ProposalHandler[]) => handlers,
     },
     ProposalHandlersService,
+    {
+      provide: PROPOSE_TOOL_FAMILIES,
+      inject: [ProductProposalsService, AnchorProposalsService],
+      useFactory: (
+        products: ProductProposalsService,
+        anchors: AnchorProposalsService,
+      ): ToolFamilyRegistration[] => [
+        { tools: PRODUCT_TOOLS, family: products },
+        { tools: ANCHOR_TOOLS, family: anchors },
+      ],
+    },
     PreviewService,
     PrivacyService,
     ProposalsService,

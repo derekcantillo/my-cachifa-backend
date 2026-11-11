@@ -1,4 +1,4 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type Anthropic from '@anthropic-ai/sdk';
 import { Category, TransactionType } from '@prisma/client';
 import { CurrentUserService } from '@common/services/current-user.service';
@@ -8,11 +8,9 @@ import {
   ProposalRejectedError,
   type MovementChanges,
 } from '../proposals/movement-proposals.service';
+import { ANCHOR_TOOLS } from '../proposals/handlers/anchor.handler';
 import type { PreparedProposal } from '../proposals/handlers/handler.types';
-import {
-  ProductProposalsService,
-  PRODUCT_TOOLS,
-} from '../proposals/handlers/products.handler';
+import { PRODUCT_TOOLS } from '../proposals/handlers/products.handler';
 import { ProposalsService } from '../proposals/proposals.service';
 import { ToolInputError, type ToolOutput } from './read-tools.service';
 
@@ -164,12 +162,21 @@ export const MOVEMENT_TOOLS: Anthropic.Tool[] = (
 export const PROPOSE_TOOLS: Anthropic.Tool[] = [
   ...MOVEMENT_TOOLS,
   ...PRODUCT_TOOLS,
+  ...ANCHOR_TOOLS,
 ].sort((a, b) => a.name.localeCompare(b.name));
 
 /** A family of proposals that prepares its own tools. */
-interface ToolFamily {
+export interface ToolFamily {
   prepareFromTool(name: string, input: Input): Promise<PreparedProposal>;
 }
+
+/** Its tools and who prepares them (provided by AssistantModule). */
+export interface ToolFamilyRegistration {
+  tools: readonly Anthropic.Tool[];
+  family: ToolFamily;
+}
+
+export const PROPOSE_TOOL_FAMILIES = Symbol('PROPOSE_TOOL_FAMILIES');
 
 type Input = Record<string, unknown>;
 
@@ -226,9 +233,9 @@ export class ProposeToolsService {
     private readonly currentUser: CurrentUserService,
     private readonly movements: MovementProposalsService,
     private readonly proposals: ProposalsService,
-    products: ProductProposalsService,
+    @Inject(PROPOSE_TOOL_FAMILIES) families: ToolFamilyRegistration[],
   ) {
-    for (const [tools, family] of [[PRODUCT_TOOLS, products]] as const) {
+    for (const { tools, family } of families) {
       for (const tool of tools) this.families.set(tool.name, family);
     }
   }
