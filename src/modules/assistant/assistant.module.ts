@@ -44,6 +44,11 @@ import {
   BudgetRuleProposalsService,
 } from './proposals/handlers/budget-rules.handler';
 import {
+  MEMORY_TOOLS,
+  MemoryProposalsService,
+} from './proposals/handlers/memory.handler';
+import { MemoryService } from './memory/memory.service';
+import {
   GOAL_TOOLS,
   GoalProposalsService,
 } from './proposals/handlers/goals.handler';
@@ -71,6 +76,7 @@ const FAMILIES = [
   { handler: LoanProposalsService, tools: LOAN_TOOLS },
   { handler: GoalProposalsService, tools: GOAL_TOOLS },
   { handler: BudgetRuleProposalsService, tools: BUDGET_RULE_TOOLS },
+  { handler: MemoryProposalsService, tools: MEMORY_TOOLS },
 ];
 const HANDLERS = [MovementProposalsService, ...FAMILIES.map((f) => f.handler)];
 import { ProposalsService } from './proposals/proposals.service';
@@ -126,6 +132,7 @@ import { UsageService } from './usage.service';
       useFactory: (...handlers: ProposalHandler[]) => handlers,
     },
     ProposalHandlersService,
+    MemoryService,
     {
       provide: PROPOSE_TOOL_FAMILIES,
       inject: FAMILIES.map((f) => f.handler),

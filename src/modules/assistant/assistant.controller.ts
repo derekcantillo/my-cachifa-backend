@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Delete,
   Param,
   Patch,
   Post,
@@ -30,6 +31,12 @@ import {
   ListBatchesQueryDto,
   SendMessageDto,
 } from './dto/send-message.dto';
+import {
+  CreateMemoryDto,
+  MemoryQueryDto,
+  UpdateMemoryDto,
+} from './memory/memory.dto';
+import { MemoryService, type IMemoryResponse } from './memory/memory.service';
 import { ApplyEngineService } from './proposals/apply-engine.service';
 import {
   ProposalsService,
@@ -58,6 +65,7 @@ export class AssistantController {
     private readonly usage: UsageService,
     private readonly proposals: ProposalsService,
     private readonly engine: ApplyEngineService,
+    private readonly memory: MemoryService,
   ) {}
 
   /** D: computed by code, no model. */
@@ -147,5 +155,36 @@ export class AssistantController {
   @HttpCode(HttpStatus.OK)
   rollback(@Param('id') id: string): Promise<IBatchDetail> {
     return this.engine.rollback(id);
+  }
+
+  // ─── CashifAI's memory: Derek manages it; the assistant only proposes. ───
+
+  @Throttle(REVIEW_LIMIT)
+  @Get('memory')
+  listMemory(@Query() query: MemoryQueryDto): Promise<IMemoryResponse[]> {
+    return this.memory.list(query.status);
+  }
+
+  @Throttle(REVIEW_LIMIT)
+  @Post('memory')
+  @HttpCode(HttpStatus.CREATED)
+  createMemory(@Body() dto: CreateMemoryDto): Promise<IMemoryResponse> {
+    return this.memory.create(dto, 'DEREK');
+  }
+
+  @Throttle(REVIEW_LIMIT)
+  @Patch('memory/:id')
+  updateMemory(
+    @Param('id') id: string,
+    @Body() dto: UpdateMemoryDto,
+  ): Promise<IMemoryResponse> {
+    return this.memory.update(id, dto);
+  }
+
+  @Throttle(REVIEW_LIMIT)
+  @Delete('memory/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteMemory(@Param('id') id: string): Promise<void> {
+    return this.memory.remove(id);
   }
 }

@@ -22,6 +22,7 @@ import { PrismaService } from '@modules/prisma/prisma.service';
 import { RecurringExpensesService } from '@modules/recurring-expenses/recurring-expenses.service';
 import { ReportsService } from '@modules/reports/reports.service';
 import { HealthScoreService } from '../health-score/health-score.service';
+import { MemoryService } from '../memory/memory.service';
 
 /** B.2: no read covers more than 92 days or returns more than 200 rows. */
 export const MAX_RANGE_DAYS = 92;
@@ -174,6 +175,17 @@ export const READ_TOOLS: Anthropic.Tool[] = (
       },
     },
     {
+      name: 'get_memory',
+      description:
+        'What CashifAI remembers about Derek (ACTIVE entries: profile, facts, preferences). Also sent at the start of each conversation; call it to check before proposing a new one.',
+      input_schema: {
+        type: 'object',
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      },
+    },
+    {
       name: 'get_health_score',
       description:
         'Financial thermometer computed by the backend over the last 3 closed periods: total score 0-100, band, confidence, each metric with value, score, a ready sentence, what is missing, and the metric that subtracts the most. periodId null = up to the last closed period.',
@@ -256,6 +268,7 @@ export class ReadToolsService {
     private readonly goals: GoalsService,
     private readonly loans: LoansService,
     private readonly healthScore: HealthScoreService,
+    private readonly memory: MemoryService,
   ) {}
 
   get definitions(): Anthropic.Tool[] {
@@ -322,6 +335,13 @@ export class ReadToolsService {
         return {
           result: expenses,
           scope: { recurringExpenses: expenses.length },
+        };
+      }
+      case 'get_memory': {
+        const entries = await this.memory.active();
+        return {
+          result: entries.map(({ id, kind, text, origin }) => ({ id, kind, text, origin })),
+          scope: { memory: entries.length },
         };
       }
       case 'get_health_score': {

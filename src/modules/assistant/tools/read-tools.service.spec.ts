@@ -47,6 +47,7 @@ function setup(rows: ITransactionResponse[]) {
     unused,
     unused,
     unused,
+    unused,
   );
   return { service, transactions };
 }
@@ -199,6 +200,7 @@ describe('ReadToolsService — nunca crea un período', () => {
       { getDistribution: jest.fn().mockResolvedValue([]) } as never,
       { findPending: jest.fn().mockResolvedValue([]) } as never, // recurring
       { findPending: jest.fn().mockResolvedValue([]) } as never, // plans
+      {} as never,
       {} as never,
       {} as never,
       {} as never,
