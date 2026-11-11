@@ -26,6 +26,7 @@ import {
   Pseudonymizer,
   type PseudonymizerRules,
 } from '../privacy/pseudonymizer';
+import type { KnowledgeService } from '../knowledge/knowledge.service';
 import type { MemoryService } from '../memory/memory.service';
 import type { PrivacyService } from '../privacy/privacy.service';
 import { ProposeToolsService } from '../tools/propose-tools.service';
@@ -182,6 +183,7 @@ function setup(
     budget as unknown as BudgetGuardService,
     config as unknown as ConfigService<AppConfig, true>,
     memory as unknown as MemoryService,
+    { alwaysBlock: () => 'App rules (test)' } as unknown as KnowledgeService,
   );
   const requests = () =>
     llm instanceof FakeLlmClient ? llm.requests : ([] as LlmRequest[]);
@@ -340,7 +342,7 @@ describe('ChatService — bucle de herramientas', () => {
     const [request] = requests();
     expect(request).toMatchObject({
       model: 'claude-opus-5-5',
-      system: CHAT_SYSTEM_PROMPT,
+      system: `${CHAT_SYSTEM_PROMPT}\n\nApp rules (test)`,
       effort: 'low',
       maxTokens: 8000,
     });

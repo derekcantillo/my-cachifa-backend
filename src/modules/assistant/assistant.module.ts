@@ -47,6 +47,7 @@ import {
   MEMORY_TOOLS,
   MemoryProposalsService,
 } from './proposals/handlers/memory.handler';
+import { KnowledgeService } from './knowledge/knowledge.service';
 import { MemoryService } from './memory/memory.service';
 import {
   GOAL_TOOLS,
@@ -133,6 +134,7 @@ import { UsageService } from './usage.service';
     },
     ProposalHandlersService,
     MemoryService,
+    KnowledgeService,
     {
       provide: PROPOSE_TOOL_FAMILIES,
       inject: FAMILIES.map((f) => f.handler),

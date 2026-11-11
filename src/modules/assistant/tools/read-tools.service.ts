@@ -22,6 +22,10 @@ import { PrismaService } from '@modules/prisma/prisma.service';
 import { RecurringExpensesService } from '@modules/recurring-expenses/recurring-expenses.service';
 import { ReportsService } from '@modules/reports/reports.service';
 import { HealthScoreService } from '../health-score/health-score.service';
+import {
+  KNOWLEDGE_TOPICS,
+  KnowledgeService,
+} from '../knowledge/knowledge.service';
 import { MemoryService } from '../memory/memory.service';
 
 /** B.2: no read covers more than 92 days or returns more than 200 rows. */
@@ -175,6 +179,17 @@ export const READ_TOOLS: Anthropic.Tool[] = (
       },
     },
     {
+      name: 'read_app_docs',
+      description:
+        "The app's rules on one topic (how it computes periods, the ledger, budgets, anchors, transfers, credit cards, installment plans, goals). Read it before explaining a rule you are not sure about; never guess how the app computes something.",
+      input_schema: {
+        type: 'object',
+        properties: { topic: { type: 'string', enum: [...KNOWLEDGE_TOPICS] } },
+        required: ['topic'],
+        additionalProperties: false,
+      },
+    },
+    {
       name: 'get_memory',
       description:
         'What CashifAI remembers about Derek (ACTIVE entries: profile, facts, preferences). Also sent at the start of each conversation; call it to check before proposing a new one.',
@@ -269,6 +284,7 @@ export class ReadToolsService {
     private readonly loans: LoansService,
     private readonly healthScore: HealthScoreService,
     private readonly memory: MemoryService,
+    private readonly knowledge: KnowledgeService,
   ) {}
 
   get definitions(): Anthropic.Tool[] {
@@ -336,6 +352,12 @@ export class ReadToolsService {
           result: expenses,
           scope: { recurringExpenses: expenses.length },
         };
+      }
+      case 'read_app_docs': {
+        const topic = enumValue(input, 'topic', KNOWLEDGE_TOPICS);
+        const doc = topic ? this.knowledge.read(topic) : null;
+        if (!doc) throw new ToolInputError('topic is required');
+        return { result: doc, scope: { docs: 1 } };
       }
       case 'get_memory': {
         const entries = await this.memory.active();

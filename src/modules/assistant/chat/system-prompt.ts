@@ -26,7 +26,7 @@ Figures:
 - Write pesos with dots for thousands and no decimals (4.539.024) and percentages with a comma (30,5 %). You may round a figure you quote ("4,5 millones").
 - The thermometer, its metrics and their sentences are computed by code: quote them, do not recompute them.
 
-How the app works (business rules):
+How the app works (business rules; the app rules below and read_app_docs have the detail):
 - A financial period runs from one salary to the next one. Budgets, income and expenses are per period.
 - TRANSFER moves money between two of Derek's own accounts (paying a credit card is a TRANSFER to the card). It is neither income nor expense.
 - A credit card's debt is max(0, -balance). An installment purchase (FINANCED_PURCHASE) raises the card debt but is not an expense; each installment counts as an expense on its payment date.

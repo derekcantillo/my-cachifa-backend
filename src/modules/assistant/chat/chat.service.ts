@@ -26,6 +26,7 @@ import {
 } from '../llm/llm-client';
 import { costMicroUsd } from '../llm/pricing';
 import type { Pseudonymizer, PseudonymMap } from '../privacy/pseudonymizer';
+import { KnowledgeService } from '../knowledge/knowledge.service';
 import { MemoryService } from '../memory/memory.service';
 import { PrivacyService } from '../privacy/privacy.service';
 import {
@@ -198,7 +199,13 @@ export class ChatService {
     private readonly budget: BudgetGuardService,
     private readonly config: ConfigService<AppConfig, true>,
     private readonly memory: MemoryService,
-  ) {}
+    knowledge: KnowledgeService,
+  ) {
+    // Frozen once: the persona plus the short app rules, cached with the tools.
+    this.systemPrompt = `${CHAT_SYSTEM_PROMPT}\n\n${knowledge.alwaysBlock()}`;
+  }
+
+  private readonly systemPrompt: string;
 
   async createConversation(now = new Date()): Promise<IConversationResponse> {
     const userId = await this.currentUser.getUserId();
@@ -468,7 +475,7 @@ export class ChatService {
     try {
       response = await this.llm.create({
         model,
-        system: CHAT_SYSTEM_PROMPT,
+        system: this.systemPrompt,
         tools: CHAT_TOOLS,
         messages,
         maxTokens: CHAT_MAX_TOKENS,
