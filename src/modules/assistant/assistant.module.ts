@@ -23,7 +23,15 @@ import { FakeLlmClient } from './llm/fake-llm.client';
 import { AssistantLlmClient } from './llm/llm-client';
 import { PrivacyService } from './privacy/privacy.service';
 import { ApplyEngineService } from './proposals/apply-engine.service';
+import type { ProposalHandler } from './proposals/handlers/handler.types';
+import {
+  PROPOSAL_HANDLERS,
+  ProposalHandlersService,
+} from './proposals/handlers/proposal-handlers.service';
 import { MovementProposalsService } from './proposals/movement-proposals.service';
+
+/** Each family of proposals (B.2): its handler applies and undoes it. */
+const HANDLERS = [MovementProposalsService];
 import { ProposalsService } from './proposals/proposals.service';
 import { ProposeToolsService } from './tools/propose-tools.service';
 import { ReadToolsService } from './tools/read-tools.service';
@@ -63,7 +71,13 @@ import { UsageService } from './usage.service';
     ChatService,
     ConversationPurgeCron,
     HealthScoreService,
-    MovementProposalsService,
+    ...HANDLERS,
+    {
+      provide: PROPOSAL_HANDLERS,
+      inject: HANDLERS,
+      useFactory: (...handlers: ProposalHandler[]) => handlers,
+    },
+    ProposalHandlersService,
     PrivacyService,
     ProposalsService,
     ProposeToolsService,

@@ -8,16 +8,13 @@ import {
 import { Prisma, type AssistantProposal } from '@prisma/client';
 import { CurrentUserService } from '@common/services/current-user.service';
 import { AccountsService } from '@modules/accounts/accounts.service';
-import { TransactionsService } from '@modules/expenses/transactions.service';
 import { PrismaService } from '@modules/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { BackupCheckService } from '../backup/backup-check.service';
 import { sortForApply } from './lib/apply-order';
 import type { Effects } from './lib/balance-effect';
-import {
-  MovementProposalsService,
-  type ProposalPreview,
-} from './movement-proposals.service';
+import type { ProposalPreview } from './handlers/handler.types';
+import { ProposalHandlersService } from './handlers/proposal-handlers.service';
 import { ProposalsService, type IBatchDetail } from './proposals.service';
 
 /** The balance is checked after every group of this many proposals (C.7). */
@@ -52,8 +49,7 @@ export class ApplyEngineService {
     private readonly prisma: PrismaService,
     private readonly currentUser: CurrentUserService,
     private readonly proposals: ProposalsService,
-    private readonly movements: MovementProposalsService,
-    private readonly transactions: TransactionsService,
+    private readonly handlers: ProposalHandlersService,
     private readonly accounts: AccountsService,
     private readonly backup: BackupCheckService,
     private readonly audit: AuditService,
@@ -122,7 +118,7 @@ export class ApplyEngineService {
 
       for (const proposal of group) {
         try {
-          const result = await this.movements.apply(proposal);
+          const result = await this.handlers.for(proposal.kind).apply(proposal);
           order += 1;
           appliedInGroup += 1;
           appliedCount += 1;
@@ -228,7 +224,7 @@ export class ApplyEngineService {
       );
     let conflict = false;
     for (const proposal of toUndo) {
-      const result = await this.movements.revert(proposal);
+      const result = await this.handlers.for(proposal.kind).revert(proposal);
       if (!result.ok) {
         conflict = true;
         await this.prisma.assistantProposal.update({
@@ -270,7 +266,7 @@ export class ApplyEngineService {
   }
 
   /**
-   * Updates and deletes were proposed against a version of the movement. If it
+   * Updates and deletes were proposed against a version of their target. If it
    * changed since (Derek edited it, another batch touched it), nothing is
    * applied: the stale proposals go back to pending with a note and the batch
    * stays in review.
@@ -280,23 +276,20 @@ export class ApplyEngineService {
   ): Promise<void> {
     const stale: AssistantProposal[] = [];
     for (const proposal of approved) {
-      if (
-        !['UPDATE_TRANSACTION', 'DELETE_TRANSACTION'].includes(proposal.kind)
-      ) {
-        continue;
-      }
+      let current: Date | null | undefined;
       try {
-        const current = await this.transactions.findOne(
-          proposal.targetId as string,
-        );
-        if (
-          !proposal.targetUpdatedAt ||
-          new Date(current.updatedAt).getTime() !==
-            proposal.targetUpdatedAt.getTime()
-        ) {
-          stale.push(proposal);
-        }
+        current = await this.handlers
+          .for(proposal.kind)
+          .currentVersion(proposal);
       } catch {
+        current = null;
+      }
+      if (current === undefined) continue;
+      if (
+        current === null ||
+        !proposal.targetUpdatedAt ||
+        current.getTime() !== proposal.targetUpdatedAt.getTime()
+      ) {
         stale.push(proposal);
       }
     }
@@ -308,12 +301,12 @@ export class ApplyEngineService {
         error: json({
           stale: true,
           message:
-            'The movement changed after this was proposed: review it again',
+            'What this proposal changes was edited after it was proposed: review it again',
         }),
       },
     });
     throw new ConflictException(
-      `${stale.length} movement(s) changed since they were proposed (proposals ${stale
+      `${stale.length} target(s) changed since they were proposed (proposals ${stale
         .map((p) => p.seq)
         .join(', ')}): review them again`,
     );

@@ -6,7 +6,6 @@ import {
 import { Prisma } from '@prisma/client';
 import type { CurrentUserService } from '@common/services/current-user.service';
 import type { AccountsService } from '@modules/accounts/accounts.service';
-import type { TransactionsService } from '@modules/expenses/transactions.service';
 import type { PrismaService } from '@modules/prisma/prisma.service';
 import type { AuditEntry, AuditService } from '../audit/audit.service';
 import {
@@ -14,11 +13,8 @@ import {
   type BackupCheckService,
 } from '../backup/backup-check.service';
 import { APPLY_GROUP_SIZE, ApplyEngineService } from './apply-engine.service';
-import type {
-  AppliedProposal,
-  MovementProposalsService,
-  RevertResult,
-} from './movement-proposals.service';
+import type { AppliedProposal, RevertResult } from './handlers/handler.types';
+import type { ProposalHandlersService } from './handlers/proposal-handlers.service';
 import { ProposalsService } from './proposals.service';
 
 // A fake world: an in-memory batch store and a "bank" of balances in cents.
@@ -244,14 +240,17 @@ function world(
       return Promise.resolve(result);
     }),
   };
-  const transactions = {
-    findOne: jest.fn((id: string) => {
-      const updatedAt = txns.get(id);
-      return updatedAt
-        ? Promise.resolve({ id, updatedAt: updatedAt.toISOString() })
-        : Promise.reject(new NotFoundException('gone'));
-    }),
-  };
+  // Stale check: what the handler says the target looks like now.
+  Object.assign(movements, {
+    currentVersion: jest.fn(
+      (proposal: { kind: string; targetId: string | null }) => {
+        if (proposal.kind === 'CREATE_TRANSACTION')
+          return Promise.resolve(undefined);
+        return Promise.resolve(txns.get(proposal.targetId as string) ?? null);
+      },
+    ),
+  });
+  const handlers = { for: jest.fn(() => movements) };
   const accounts = {
     getBalances: jest.fn(() =>
       Promise.resolve(
@@ -285,8 +284,7 @@ function world(
     prisma as unknown as PrismaService,
     currentUser as unknown as CurrentUserService,
     proposals,
-    movements as unknown as MovementProposalsService,
-    transactions as unknown as TransactionsService,
+    handlers as unknown as ProposalHandlersService,
     accounts as unknown as AccountsService,
     backupCheck as unknown as BackupCheckService,
     auditService as unknown as AuditService,

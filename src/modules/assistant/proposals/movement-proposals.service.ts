@@ -28,7 +28,19 @@ import {
   type MovementShape,
 } from './lib/balance-effect';
 import { validateBody } from './lib/dto-validation';
-import type { MovementKind } from './lib/scope';
+import {
+  ProposalRejectedError,
+  type AccountPreview,
+  type AppliedProposal,
+  type BudgetPreview,
+  type PreparedProposal as GenericPreparedProposal,
+  type ProposalHandler,
+  type ProposalPreview,
+  type RevertResult,
+  type StoredProposal,
+} from './handlers/handler.types';
+
+export type PreparedProposal = GenericPreparedProposal<MovementSnapshot>;
 
 /** A movement as the proposals see it. Dates are ISO strings so it fits in JSON. */
 export interface MovementSnapshot {
@@ -45,59 +57,14 @@ export interface MovementSnapshot {
   updatedAt: string;
 }
 
-export interface AccountPreview {
-  id: string;
-  name: string;
-  type: string;
-  balanceBefore: number;
-  balanceAfter: number;
-  delta: number;
-  /** `false` when the movement is dated before the account's anchor: it is already inside the bank balance. */
-  movesBalance: boolean;
-}
-
-export interface BudgetPreview {
-  periodId: string;
-  periodLabel: string;
-  category: Category;
-  limit: number;
-  spent: number;
-  spentAfter: number;
-  overLimitAfter: boolean;
-}
-
-/** The effect of a proposal, computed by code (B.5). */
-export interface ProposalPreview {
-  accounts: AccountPreview[];
-  budgets: BudgetPreview[];
-  /** Ids of every account the proposal touches (for the balance check). */
-  accountIds: string[];
-  /** Day(s) of the movement(s), `YYYY-MM-DD` Bogotá. */
-  days: string[];
-  warnings: string[];
-}
-
-export interface PreparedProposal {
-  kind: MovementKind;
-  /** What the service receives (create) or `{ targetId, changes }` (update) / `{ targetId }` (delete). */
-  payload: Record<string, unknown>;
-  preview: ProposalPreview;
-  before: MovementSnapshot | null;
-  targetId: string | null;
-  targetUpdatedAt: Date | null;
-}
-
-export interface AppliedProposal {
-  targetId: string;
-  targetUpdatedAt: Date;
-  inverse: Record<string, unknown>;
-  /** Signed cents per account, from the real results (not the preview). */
-  effects: Effects;
-}
-
-export type RevertResult =
-  | { ok: true; targetId: string | null; targetUpdatedAt: Date | null }
-  | { ok: false; conflict: string };
+export type {
+  AccountPreview,
+  AppliedProposal,
+  BudgetPreview,
+  ProposalPreview,
+  RevertResult,
+} from './handlers/handler.types';
+export { ProposalRejectedError } from './handlers/handler.types';
 
 /** What the model may ask to change on an existing movement. `null`/absent = leave as is. */
 export interface MovementChanges {
@@ -111,9 +78,6 @@ export interface MovementChanges {
   unlinkRecurringExpense?: boolean | null;
   tags?: string[] | null;
 }
-
-/** Why a proposal cannot be made (shown to the model as a tool error). */
-export class ProposalRejectedError extends Error {}
 
 const MOVEMENT_TYPES_ALLOWED: TransactionType[] = [
   TransactionType.EXPENSE,
@@ -191,7 +155,14 @@ function compact(body: Record<string, unknown>): Record<string, unknown> {
  * budgets, TRANSFER shape, locked loan/installment rows) still applies.
  */
 @Injectable()
-export class MovementProposalsService {
+export class MovementProposalsService implements ProposalHandler {
+  readonly kinds = [
+    'CREATE_TRANSACTION',
+    'CREATE_TRANSFER',
+    'UPDATE_TRANSACTION',
+    'DELETE_TRANSACTION',
+  ] as const;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly currentUser: CurrentUserService,
@@ -377,12 +348,7 @@ export class MovementProposalsService {
 
   // ─── Apply / revert (through TransactionsService) ────────────────────
 
-  async apply(proposal: {
-    kind: string;
-    payload: unknown;
-    before: unknown;
-    targetId: string | null;
-  }): Promise<AppliedProposal> {
+  async apply(proposal: StoredProposal): Promise<AppliedProposal> {
     const payload = proposal.payload as Record<string, unknown>;
     switch (proposal.kind) {
       case 'CREATE_TRANSACTION':
@@ -440,12 +406,28 @@ export class MovementProposalsService {
     }
   }
 
+  /** Version of the movement an update or delete was proposed against. */
+  async currentVersion(
+    proposal: StoredProposal,
+  ): Promise<Date | null | undefined> {
+    if (!['UPDATE_TRANSACTION', 'DELETE_TRANSACTION'].includes(proposal.kind)) {
+      return undefined;
+    }
+    try {
+      const current = await this.transactions.findOne(
+        proposal.targetId as string,
+      );
+      return new Date(current.updatedAt);
+    } catch (error) {
+      if (error instanceof NotFoundException) return null;
+      throw error;
+    }
+  }
+
   /** Undoes an applied proposal, unless the movement changed after it. */
-  async revert(proposal: {
-    targetId: string | null;
-    targetUpdatedAt: Date | null;
-    inverse: unknown;
-  }): Promise<RevertResult> {
+  async revert(
+    proposal: Pick<StoredProposal, 'targetId' | 'targetUpdatedAt' | 'inverse'>,
+  ): Promise<RevertResult> {
     const inverse = proposal.inverse as Record<string, unknown> | null;
     if (!inverse || typeof inverse['op'] !== 'string') {
       return { ok: false, conflict: 'This proposal has no stored inverse' };
