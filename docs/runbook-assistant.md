@@ -197,3 +197,15 @@ docker compose -f docker-compose.prod.yml exec app cat /backup-marker/last-verif
 ```
 
 Vale cualquiera de los dos: la marca de `backup-now.sh` con el día de hoy, o un `lastSuccessAt` de hoy en `last_backup.json` del servicio de respaldo.
+
+---
+
+# Fase 2b: más tipos de propuesta
+
+Sin migración nueva. Se despliega como cualquier cambio de código (`build app`, `up -d app`).
+
+- **Límites:** listar, ver, aprobar, `approve-all`, aplicar y deshacer lotes: 60/min. El chat y el resto de `/assistant/*`: 10/min.
+- **`POST /assistant/batches/:id/approve-all`** (cuerpo `{}`): aprueba todo lo `PENDING`, salvo lo que quedó obsoleto.
+- **Tipos nuevos** (herramienta → tipo): `propose_create_institution` / `propose_rename_institution`, `propose_create_account` / `propose_update_account`, `propose_anchor_account` (`ANCHOR_ACCOUNT`, se deshace con la reversión de ajustes), `propose_create_recurring_expense` / `propose_update_recurring_expense` (incluye activar/desactivar), `propose_installment_plan` / `propose_register_installment`, `propose_loan_repayment`, `propose_create_goal` / `propose_update_goal` / `propose_goal_contribution`, `propose_budget_rules` (porcentaje o `null` para borrar la regla).
+- **Endpoint nuevo:** `DELETE /goals/:id/contributions/:contributionId` (deshace un aporte; aditivo para la web).
+- **Nunca:** borrar una cuenta (solo se deshace una cuenta que creó el asistente, y solo si nada la usa) ni tocar `/settings`.

@@ -1013,3 +1013,10 @@ Derek respondió la sección J el 2026-11-08: **se aplican las 15 recomendacione
 - **Verificación del saldo** por grupo de 25 con el saldo real (`computeCurrentBalance`) contra el anterior más los efectos que dejó cada propuesta, calculados de lo que el servicio devolvió (centavos enteros; lo anterior al ancla no mueve el saldo).
 - **Respaldo (B.6):** se leen dos montajes de solo lectura; la marca de `backup-now.sh` va también a `~/cachifa-backups/status/` (la original sigue para `catchup`).
 - **No hay "aprobar todo"** ni cambiar el cuerpo; se agregan cuando la web los pida.
+
+### Cómo quedó la fase 2b (resto de la tabla B.2)
+
+- Un **handler por familia** (`proposals/handlers/`): productos (entidades, cuentas, tarjetas), anclas, gastos fijos, planes de cuotas y registro de cuotas, abonos a préstamos, metas y aportes, reglas de presupuesto. Cada uno valida con el DTO de la API, calcula la vista previa sin escribir, aplica con el servicio existente, guarda la inversa y dice qué versión del objetivo se comprueba antes de aplicar.
+- **Sin migración.** Cambios mínimos: `AccountsService.removeUnused` (solo servicio, para deshacer una cuenta creada; nunca con movimientos, planes o préstamos) y `DELETE /goals/:id/contributions/:contributionId`.
+- **Inversas que se niegan** (conflicto, se detiene el deshacer): una entidad con productos, una cuenta con uso, un gasto fijo con movimientos cruzados, una meta con aportes nuevos, un plan con cuotas registradas, un ajuste con otro más nuevo encima, una regla cambiada después.
+- **Fuera:** crear o editar préstamos, liquidar planes, editar el cuerpo de una propuesta, `/settings` y borrar cuentas.
