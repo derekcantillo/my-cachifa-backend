@@ -7,7 +7,6 @@ import {
   type PreparedProposal,
 } from '../proposals/movement-proposals.service';
 import type { ProposalsService } from '../proposals/proposals.service';
-import type { ProductProposalsService } from '../proposals/handlers/products.handler';
 import { PROPOSE_TOOLS, ProposeToolsService } from './propose-tools.service';
 import { ToolInputError } from './read-tools.service';
 
@@ -43,7 +42,7 @@ function setup() {
     } as unknown as CurrentUserService,
     movements as unknown as MovementProposalsService,
     proposals as unknown as ProposalsService,
-    { prepareFromTool: jest.fn() } as unknown as ProductProposalsService,
+    [],
   );
   return { service, movements, proposals };
 }
@@ -178,6 +177,23 @@ describe('ProposeToolsService.execute', () => {
       }),
     ).rejects.toThrow(ToolInputError);
     expect(proposals.add).not.toHaveBeenCalled();
+  });
+
+  it('las demás familias preparan sus propias herramientas', async () => {
+    const family = { prepareFromTool: jest.fn().mockResolvedValue(PREPARED) };
+    const service = new ProposeToolsService(
+      { getUserId: jest.fn().mockResolvedValue('user_1') } as unknown as CurrentUserService,
+      {} as MovementProposalsService,
+      {
+        draftForConversation: jest.fn().mockResolvedValue({ id: 'batch_1' }),
+        add: jest.fn().mockResolvedValue({ id: 'prop_1' }),
+      } as unknown as ProposalsService,
+      [{ tools: [{ name: 'propose_create_goal', input_schema: { type: 'object' } }], family }],
+    );
+
+    await service.execute('c', 'propose_create_goal', { name: 'Viaje', reason: 'r' });
+
+    expect(family.prepareFromTool).toHaveBeenCalledWith('propose_create_goal', { name: 'Viaje', reason: 'r' });
   });
 
   it('rechaza una entrada mal formada y una herramienta desconocida', async () => {
