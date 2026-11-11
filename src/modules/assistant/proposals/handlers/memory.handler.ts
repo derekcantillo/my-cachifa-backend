@@ -26,7 +26,10 @@ export const MEMORY_TOOLS = [
     'Propose saving something about Derek that will help in future conversations: PROFILE (who he is: job, family, city), FACT (a stable fact about his finances: "le pagan el penúltimo día hábil", "la TC Davivienda es para el celular") or PREFERENCE (how he wants to be helped). One short sentence in Spanish, no amounts that change every month, no secrets. Check get_memory first so you do not repeat one. Derek approves it like any other proposal.',
     {
       kind: { type: 'string', enum: KINDS },
-      text: { type: 'string', description: 'One sentence, at most 500 characters' },
+      text: {
+        type: 'string',
+        description: 'One sentence, at most 500 characters',
+      },
     },
   ),
 ];
@@ -41,8 +44,12 @@ export class MemoryProposalsService implements ProposalHandler {
     private readonly preview: PreviewService,
   ) {}
 
-  async prepareFromTool(name: string, input: ToolInput): Promise<PreparedProposal> {
-    if (name !== 'propose_memory') throw new ToolInputError(`Unknown tool ${name}`);
+  async prepareFromTool(
+    name: string,
+    input: ToolInput,
+  ): Promise<PreparedProposal> {
+    if (name !== 'propose_memory')
+      throw new ToolInputError(`Unknown tool ${name}`);
     const body = {
       kind: oneOf(input, 'kind', KINDS),
       text: (str(input, 'text') as string).trim(),
@@ -50,7 +57,9 @@ export class MemoryProposalsService implements ProposalHandler {
     validateBody(CreateMemoryDto, body);
     const existing = await this.memory.list();
     const same = existing.find(
-      (m) => m.status !== 'ARCHIVED' && m.text.toLowerCase() === body.text.toLowerCase(),
+      (m) =>
+        m.status !== 'ARCHIVED' &&
+        m.text.toLowerCase() === body.text.toLowerCase(),
     );
     if (same) throw new ToolInputError('That is already in the memory');
     return {
@@ -89,11 +98,13 @@ export class MemoryProposalsService implements ProposalHandler {
       const current = await this.memory.findOne(inverse.id);
       if (
         proposal.targetUpdatedAt &&
-        new Date(current.updatedAt).getTime() !== proposal.targetUpdatedAt.getTime()
+        new Date(current.updatedAt).getTime() !==
+          proposal.targetUpdatedAt.getTime()
       ) {
         return {
           ok: false,
-          conflict: 'Derek edited this memory entry after it was saved: delete it by hand',
+          conflict:
+            'Derek edited this memory entry after it was saved: delete it by hand',
         };
       }
       await this.memory.remove(inverse.id);

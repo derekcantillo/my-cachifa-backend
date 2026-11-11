@@ -63,7 +63,9 @@ export class KnowledgeService {
     const docs = readdirSync(dir)
       .filter((file) => file.endsWith('.md'))
       .sort()
-      .map((file) => parseKnowledgeDoc(file, readFileSync(join(dir, file), 'utf8')));
+      .map((file) =>
+        parseKnowledgeDoc(file, readFileSync(join(dir, file), 'utf8')),
+      );
     const missing = KNOWLEDGE_TOPICS.filter(
       (topic) => !docs.some((doc) => doc.topic === topic),
     );

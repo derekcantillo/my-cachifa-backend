@@ -6,10 +6,7 @@ import {
 } from '@prisma/client';
 import { CurrentUserService } from '@common/services/current-user.service';
 import { PrismaService } from '@modules/prisma/prisma.service';
-import type {
-  CreateMemoryDto,
-  UpdateMemoryDto,
-} from './memory.dto';
+import type { CreateMemoryDto, UpdateMemoryDto } from './memory.dto';
 
 export interface IMemoryResponse {
   id: string;
@@ -109,7 +106,10 @@ export class MemoryService {
     await this.prisma.assistantMemory.delete({ where: { id } });
   }
 
-  private async findOwned(id: string, userId: string): Promise<AssistantMemory> {
+  private async findOwned(
+    id: string,
+    userId: string,
+  ): Promise<AssistantMemory> {
     const memory = await this.prisma.assistantMemory.findFirst({
       where: { id, userId },
     });

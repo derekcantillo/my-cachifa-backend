@@ -447,7 +447,9 @@ export class ChatService {
   }
 
   /** ACTIVE memory entries as a `<memory>` block, or `null` if there are none. */
-  private async memoryBlock(pseudonymizer: Pseudonymizer): Promise<string | null> {
+  private async memoryBlock(
+    pseudonymizer: Pseudonymizer,
+  ): Promise<string | null> {
     const entries = await this.memory.active();
     if (entries.length === 0) return null;
     const lines = entries.map(

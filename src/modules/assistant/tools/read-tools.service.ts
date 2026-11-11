@@ -362,7 +362,12 @@ export class ReadToolsService {
       case 'get_memory': {
         const entries = await this.memory.active();
         return {
-          result: entries.map(({ id, kind, text, origin }) => ({ id, kind, text, origin })),
+          result: entries.map(({ id, kind, text, origin }) => ({
+            id,
+            kind,
+            text,
+            origin,
+          })),
           scope: { memory: entries.length },
         };
       }

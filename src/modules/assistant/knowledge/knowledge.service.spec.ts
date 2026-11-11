@@ -1,4 +1,8 @@
-import { KNOWLEDGE_TOPICS, KnowledgeService, parseKnowledgeDoc } from './knowledge.service';
+import {
+  KNOWLEDGE_TOPICS,
+  KnowledgeService,
+  parseKnowledgeDoc,
+} from './knowledge.service';
 
 describe('KnowledgeService', () => {
   const service = new KnowledgeService();
@@ -17,10 +21,17 @@ describe('KnowledgeService', () => {
     expect(block).toContain('## Períodos financieros');
     expect(block).toContain('## Transferencias entre cuentas propias');
     expect(block).not.toContain('## Planes de cuotas');
-    expect(service.onDemandTopics()).toEqual(['cuotas', 'ledger', 'presupuesto', 'tarjetas']);
+    expect(service.onDemandTopics()).toEqual([
+      'cuotas',
+      'ledger',
+      'presupuesto',
+      'tarjetas',
+    ]);
   });
 
   it('exige el encabezado', () => {
-    expect(() => parseKnowledgeDoc('x.md', 'sin encabezado')).toThrow(/front matter/);
+    expect(() => parseKnowledgeDoc('x.md', 'sin encabezado')).toThrow(
+      /front matter/,
+    );
   });
 });
