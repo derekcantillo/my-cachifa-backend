@@ -15,8 +15,9 @@
 #                                default) to /backups/restore/ and prints its path.
 #
 # BACKUP_RCLONE_REMOTE must be a `crypt` remote: rclone encrypts names and contents
-# before uploading, so the provider never sees the data. The rclone config is mounted
-# read-only from the host; it is never part of the image.
+# before uploading, so the provider never sees the data. The rclone config is never
+# part of the image: a read-only mount from the host (compose) or RCLONE_CONFIG_*
+# variables (Railway, where a cron run executes `run` and exits).
 set -eu
 
 : "${PGHOST:?PGHOST is required}"
@@ -41,6 +42,11 @@ STATUS_FILE="$STATUS_DIR/last_backup.json"
 LAST_RUN_FILE="$STATUS_DIR/last_run_day"
 MOUNTED_RCLONE_CONFIG="${RCLONE_CONFIG:-/config/rclone/rclone.conf}"
 RCLONE_ERR=/tmp/rclone.err
+
+READ_ONLY="${PGOPTIONS:-} -c default_transaction_read_only=on"
+# Same tables as scripts/restore-test.sh (KEY_TABLES).
+KEY_TABLES="users accounts transactions loans loan_repayments goals goal_contributions
+  financial_periods period_ledgers budgets recurring_expenses alerts _prisma_migrations"
 
 LAST_ERROR=""
 LAST_FILE=""
@@ -89,17 +95,23 @@ check_config() {
     fail "BACKUP_RCLONE_REMOTE is not set (e.g. cachifa-crypt:)"
     return 1
   fi
+  # Two sources for the remotes: the mounted rclone.conf (laptop, compose) or
+  # RCLONE_CONFIG_<NAME>_<KEY> variables (Railway). Without a file, rclone only
+  # sees the variables.
   if ! prepare_rclone_config; then
-    fail "rclone config not found at $MOUNTED_RCLONE_CONFIG (mount ~/.config/cachifa-backup from the host, see DEPLOY.md §5)"
-    return 1
+    export RCLONE_CONFIG=/dev/null
   fi
   remote_name="${BACKUP_RCLONE_REMOTE%%:*}"
   if ! rclone listremotes 2>"$RCLONE_ERR" | grep -qx "$remote_name:"; then
     log_rclone_error
-    fail "rclone remote '$remote_name:' is not defined in the mounted rclone.conf"
+    fail "rclone remote '$remote_name:' is not defined (neither in $MOUNTED_RCLONE_CONFIG nor in RCLONE_CONFIG_* variables, see DEPLOY.md §5)"
     return 1
   fi
   remote_type=$(rclone config show "$remote_name" 2>/dev/null | sed -n 's/^type *= *//p')
+  if [ -z "$remote_type" ]; then
+    # A remote defined by variables: `config show` does not list it.
+    remote_type=$(printenv "RCLONE_CONFIG_$(printf '%s' "$remote_name" | tr '[:lower:]' '[:upper:]')_TYPE" || true)
+  fi
   if [ "$remote_type" != "crypt" ]; then
     log "WARNING: remote '$remote_name:' is of type '$remote_type', not 'crypt': the provider can read the dumps"
   fi
@@ -202,6 +214,24 @@ prune_local() {
   done
 }
 
+# Row counts of the key tables right after the dump (read-only session), so a
+# restore test can compare against them without reading production again. Only
+# counts, never rows. A failure here is logged and does not fail the backup.
+log_row_counts() {
+  # shellcheck disable=SC2086 # word splitting on purpose: one quoted name each
+  list=$(printf "'%s'," $KEY_TABLES)
+  sql="SELECT t || '=' || CASE WHEN to_regclass(format('public.%I', t)) IS NULL THEN 'MISSING'
+         ELSE (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%I', t),
+               false, true, '')))[1]::text END
+       FROM unnest(ARRAY[${list%,}]) AS t"
+  if counts=$(PGOPTIONS="$READ_ONLY" psql -X -At --no-password -c "$sql" 2>/tmp/psql.err); then
+    log "row counts: $(printf '%s' "$counts" | tr '\n' ' ')"
+  else
+    sed 's/^/    psql: /' /tmp/psql.err
+    log "WARNING: could not count rows (the backup itself is fine)"
+  fi
+}
+
 tiers_for_today() {
   tiers="daily"
   if [ "$(date +%u)" = 7 ] || [ "$BACKUP_FORCE_WEEKLY" = 1 ]; then
@@ -236,7 +266,8 @@ backup_once() {
 
   log "attempt $attempt/$((BACKUP_MAX_RETRIES + 1)): dumping $PGDATABASE on $PGHOST"
   # Same flags as the manual dump in DEPLOY.md: restorable over an existing database.
-  if ! (set -o pipefail; pg_dump --clean --if-exists --no-password 2>/tmp/pg_dump.err | gzip -c >"$partial"); then
+  # Read-only session: the dump can never write to the database.
+  if ! (set -o pipefail; PGOPTIONS="$READ_ONLY" pg_dump --clean --if-exists --no-password 2>/tmp/pg_dump.err | gzip -c >"$partial"); then
     sed 's/^/    /' /tmp/pg_dump.err
     rm -f "$partial"
     fail "pg_dump failed"
@@ -263,6 +294,7 @@ backup_once() {
   mv "$partial" "$file"
   LAST_FILE="$name"
   log "dump ok: $name ($LAST_SIZE bytes, gzip -t passed)"
+  log_row_counts
 
   for tier in $(tiers_for_today); do
     upload "$file" "$tier" || return 1
