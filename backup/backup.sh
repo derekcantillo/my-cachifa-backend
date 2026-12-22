@@ -6,8 +6,10 @@
 #
 # Daily backup of the Cachifa database: pg_dump → gzip → checks → rclone.
 #
-#   cachifa-backup schedule      Container loop (default CMD): one backup a day from
+#   cachifa-backup schedule      Container loop (the default): one backup a day from
 #                                BACKUP_TIME on, with retries.
+#   (no argument)                BACKUP_MODE, or `schedule`. Railway's cron sets
+#                                BACKUP_MODE=run: one backup, then the container exits.
 #   cachifa-backup run           One backup now (same retries).
 #   cachifa-backup status        Prints /status/last_backup.json.
 #   cachifa-backup list          Lists the local dumps and each remote tier.
@@ -354,7 +356,7 @@ latest_remote() {
     grep -E '^cachifa-[0-9]{8}-[0-9]{6}\.sql\.gz$' | sort | tail -n 1
 }
 
-case "${1:-schedule}" in
+case "${1:-${BACKUP_MODE:-schedule}}" in
   schedule) schedule ;;
   run) run_with_retries ;;
   status) cat "$STATUS_FILE" 2>/dev/null || echo '{"result": null, "note": "no backup has run yet"}' ;;

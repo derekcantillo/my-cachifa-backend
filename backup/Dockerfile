@@ -23,5 +23,5 @@ ENV TZ=America/Bogota \
     RCLONE_CONFIG=/config/rclone/rclone.conf
 
 # Not Postgres' entrypoint: this container never starts a server.
+# No CMD: the mode comes from BACKUP_MODE (default `schedule`; `run` on Railway).
 ENTRYPOINT ["/usr/local/bin/cachifa-backup"]
-CMD ["schedule"]
